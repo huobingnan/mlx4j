@@ -1,29 +1,90 @@
-group = 'buddha'
-version = '0.0.1'
-
 allprojects {
+    group = 'io.mlx4j'
+    version = '0.0.1-SNAPSHOT'
+
     repositories {
-        mavenLocal()
         mavenCentral()
     }
 }
 
-project(":mlx4j-core") {
-    apply plugin: 'java'
+subprojects {
+    apply plugin: 'java-library'
+
     dependencies {
-        compileOnly("org.projectlombok:lombok:1.18.48")
-        annotationProcessor("org.projectlombok:lombok:1.18.48")
-        testImplementation platform('org.junit:junit-bom:5.9.1')
+        testImplementation platform('org.junit:junit-bom:5.13.4')
         testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+        withSourcesJar()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 25
+        options.encoding = 'UTF-8'
+        options.compilerArgs.add('-Xlint:all')
+    }
+
+    tasks.withType(Javadoc).configureEach {
+        options.encoding = 'UTF-8'
+        // The FFM implementation is internal to the library API. Keep reference
+        // checking enabled while avoiding documentation requirements for it.
+        options.addStringOption('Xdoclint:all,-missing', '-quiet')
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        jvmArgs += '--enable-native-access=ALL-UNNAMED'
     }
 }
 
-project(":mlx4j-llm") {
-    apply plugin: 'java'
+project(':mlx4j-core') {
+    tasks.named('test', Test) {
+        useJUnitPlatform {
+            excludeTags 'native'
+        }
+    }
+
+    tasks.register('integrationTest', Test) {
+        group = 'verification'
+        description = 'Runs tests against the real pinned mlx-c native library.'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags 'native'
+        }
+        // The task must fail again when the required native directory disappears,
+        // not succeed as UP-TO-DATE from an earlier run.
+        outputs.upToDateWhen { false }
+        shouldRunAfter tasks.named('test')
+    }
+}
+
+project(':mlx4j-example') {
+    apply plugin: 'application'
+
     dependencies {
-        compileOnly("org.projectlombok:lombok:1.18.48")
-        annotationProcessor("org.projectlombok:lombok:1.18.48")
-        testImplementation platform('org.junit:junit-bom:5.9.1')
-        testImplementation 'org.junit.jupiter:junit-jupiter'
+        implementation project(':mlx4j-core')
+    }
+
+    application {
+        mainClass = 'io.mlx4j.example.RuntimeCheck'
+        applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+    }
+
+    tasks.named('run', JavaExec) {
+        description = 'Runs the mlx4j runtime check against the real MLX native library.'
+    }
+
+    tasks.register('runBasicDemo', JavaExec) {
+        group = 'application'
+        description = 'Runs the basic tensor operations demo.'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'io.mlx4j.example.BasicOperationsDemo'
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
     }
 }

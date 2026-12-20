@@ -1,0 +1,166 @@
+# mlx4j
+
+`mlx4j` 用 Java 访问 Apple MLX。`mlx4j-core` 通过 JDK Foreign Function & Memory API
+直接调用官方 MLX C API；`mlx4j-llm` 留给推理管线，`mlx4j-example` 提供可运行的
+运行检测和 API 演示。
+
+当前完成的是 **P0-1 基础切片**：锁定了 C API 版本，建立原生库加载、错误处理、
+资源生命周期和明确的 stream 所有权，并覆盖一部分张量创建、计算和读写接口。
+它不是完整的 MLX C API 绑定，也没有实现 LLM 管线。
+
+## 版本契约
+
+- 语义、记号和所有权以 [MLX C 0.4.1 文档](https://ml-explore.github.io/mlx-c/build/html/index.html)为准。
+- 原生夹具固定到 `mlx-c v0.4.1`（commit `d5e49a7078eb98b9afbc8e88d23ede6dec49fba5`）和
+  MLX `v0.30.1`。
+- 上游仓库后来还有更新的标签，但本切片只使用 0.4.1 文档覆盖的公开入口。升级必须先
+  重新核对文档、ABI 和测试。
+- C 公共头文件用于核对类型宽度与结构布局，不使用私有头文件或 C++ ABI。
+
+完整映射和边界见 [docs/mlx-c-contract.md](docs/mlx-c-contract.md)。
+
+## 环境与构建
+
+本工程故意**不使用 Gradle wrapper**。开发和验证使用用户环境里的 JDK 25 和 Gradle 9.1.0：
+
+```bash
+export JAVA_HOME="$HOME/env/jdk/liberica-nik-25/Contents/Home"
+export GRADLE_USER_HOME="$HOME/env/maven-local-repo"
+export PATH="$JAVA_HOME/bin:$PATH"
+GRADLE="$HOME/env/gradle/v9.1.0/bin/gradle"
+```
+
+当前只声明并验证 **64 位 macOS arm64**。`mlx4j-core` 是 Java 25 库，直接在
+classpath 上使用，没有运行时第三方依赖。
+
+### 构建原生夹具
+
+```bash
+./tools/build-native.sh
+export MLX4J_NATIVE_DIR="$PWD/.native/install"
+```
+
+脚本把 `mlx-c v0.4.1` 构建成 `libmlxc.dylib`，并使用官方 `mlx-metal 0.30.1` wheel
+提供的、已编译的 MLX 库、头文件、CMake 配置和 `mlx.metallib`。官方的 MLX 二进制
+避免依赖本机未安装的 Apple Metal 命令行编译器；`mlx-c` 本身仍由本机 CMake 编译。
+首次执行需要网络。产物全部位于被忽略的 `.native/` 下，不提交到仓库。
+
+脚本生成的目录包含：
+
+- `libmlxc.dylib`
+- `libmlx.dylib`
+- `mlx.metallib`
+
+### 编译和测试
+
+```bash
+"$GRADLE" :mlx4j-core:test
+MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
+```
+
+`test` 是不加载原生库的纯 Java 测试。`integrationTest` 只运行带 `native` 标签的
+测试，必须使用真实的固定版本原生库；缺少库时会直接失败，不会跳过。
+
+### 运行检测与示例
+
+`mlx4j-example` 提供两个可直接运行的入口；Gradle 的示例任务已经加上所需的 FFM
+启动参数：
+
+```bash
+MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-example:run
+MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-example:runBasicDemo
+```
+
+- `run` 执行 `RuntimeCheck`：打印 Java、平台、MLX 版本，检查 CPU/GPU 的
+  `softmax(x @ w + b)`，设备信息和全部 dtype 的字节往返。任何一项失败都以非零
+  状态退出。
+- `runBasicDemo` 执行 `BasicOperationsDemo`：演示创建、加减乘、矩阵乘、归约、
+  重排、转置和 softmax，并打印每一步的形状和值。
+
+## 在应用中使用
+
+```java
+import io.mlx4j.core.MlxArray;
+import io.mlx4j.core.MlxStream;
+
+try (MlxStream stream = MlxStream.cpu();
+     MlxArray x = MlxArray.ofFloats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
+     MlxArray w = MlxArray.ofFloats(new int[] {3, 2}, new float[] {0.5f, -0.5f, 1, 0.25f, -1, 2});
+     MlxArray logits = x.matmul(w, stream);
+     MlxArray probabilities = logits.softmax(-1, stream)) {
+    float[] values = probabilities.toFloatArray(stream);
+}
+```
+
+Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生访问权限：
+
+```text
+--enable-native-access=ALL-UNNAMED
+```
+
+原生库按以下顺序查找，找到后不会静默回退到别的 MLX 安装：
+
+1. 系统属性 `mlx4j.native.dir`
+2. 环境变量 `MLX4J_NATIVE_DIR`
+3. `java.library.path` 中目录或其 `lib/` 子目录
+
+前两项的值可以是安装前缀（例如 `.native/install`），也可以直接是包含
+`libmlxc.dylib` 的目录。加载前会检查三个文件；加载后再检查本切片使用的每个 C
+符号。缺失符号会变成 `MlxLoadException`，而不是在调用中崩溃。
+
+## API 语义
+
+- **显式 stream。** 每个数组操作都接收 `MlxStream`。本切片不调用
+  `mlx_set_default_stream`，也不会在背后切换设备的全局默认值。
+- **不提供无限创建的新 stream。** 固定版本的 MLX 调度器无法移除
+  `mlx_stream_new_device` 注册的调度条目和线程（`mlx_stream_free` 只释放句柄）。
+  本切片因此只提供默认流查询（`cpu()`、`gpu()`、按设备的 `onDevice()`）；需要
+  非默认流时必须另行设计池化和生命周期。
+- **惰性求值。** 数组操作创建 MLX 的惰性图；`eval()`、读取字节或浮点数组会触发
+  求值。结果原生值持有它需要的图节点，因此创建结果后可以关闭输入数组。
+- **所有权。** `MlxArray`、`MlxDevice`、`MlxStream` 都拥有一个原生值并实现
+  `AutoCloseable`。关闭是幂等的；关闭后的对象在进入原生层前抛出
+  `IllegalStateException`。一个 `Array` 的 Java 包装器不会和另一个包装器共享同一个
+  可释放的 `ctx`。共享 `Cleaner` 只作漏关兜底，不决定求值语义。
+- **关闭与并发。** Java 发起的原生调用由一把进程级可重入生命周期锁串行化：调用
+  使用句柄期间持有锁，`close()` 会等在途调用结束。这避免 close/use 竞争，也避免
+  在 MLX C 未承诺线程安全的原生图求值上并发修改引用计数；同一线程的嵌套调用可
+  重入。它不是并行执行承诺，也不要在原生回调中重入关闭正在使用的对象。
+- **错误。** 原生库加载后立即安装 FFM 错误回调。回调只复制错误消息，不抛异常回
+  原生层；每次调用同时检查 C 状态、错误回调和空句柄。普通原生失败抛出
+  `MlxNativeException`，保留 C 函数名和 MLX 给的原始消息，不会触发 MLX 默认的
+  `exit()` 处理器。
+- **数据。** 工厂方法复制调用方数据；读取返回新数组。`toByteArray` 返回原生字节序
+  的行优先数据，先通过 `mlx_contiguous` 处理非连续结果。`toFloatArray` 只接受
+  `FLOAT32`。
+- **softmax 的两个入口不同。** `softmax(stream)` 对应 C 的 `mlx_softmax`，在全部轴
+  上归一化；`softmax(axis, stream)` 对应 `mlx_softmax_axis`。不要把前者的行为当作
+  Python `mx.softmax` 的默认“最后一个轴”。
+
+## 当前覆盖范围
+
+已暴露并集成测试的接口：
+
+- 加载、版本诊断、错误处理
+- `DType` 全部 14 个 C 枚举值
+- `MlxDevice` 的创建、类型、索引和释放
+- `MlxStream` 的 CPU/GPU 默认流、按设备取默认流、同步和释放
+- `MlxArray` 的数据创建、元数据、求值、连续化读取和释放
+- `add`、`multiply`、`matmul`、`reshape`、`transpose`、`sum`/`sum(axis)`、
+  `softmax`/`softmax(axis)`
+
+尚未包含：向量/字符串/映射、其余 ops、随机数、IO、FFT、线性代数、闭包、
+变换/编译、快速自定义算子、Metal、序列化和分布式。完整列表是后续 M2/M3 工作，
+不能把本切片当作完整 binding。
+
+## 目录
+
+```text
+build.gradle              所有子工程共用的 Gradle 配置
+settings.gradle           子工程声明
+mlx4j-core/               FFM 绑定与稳定 Java API
+mlx4j-llm/                推理管线（尚未实现）
+mlx4j-example/            运行检测与 API 演示
+tools/build-native.sh     固定版本原生夹具构建
+docs/mlx-c-contract.md    MLX C 0.4.1 契约与当前映射
+```

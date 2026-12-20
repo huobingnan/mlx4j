@@ -3,3 +3,4 @@ rootProject.name = 'mlx4j'
 
 include 'mlx4j-core'
 include 'mlx4j-llm'
+include 'mlx4j-example'

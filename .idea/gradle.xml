@@ -12,6 +12,7 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/mlx4j-core" />
+            <option value="$PROJECT_DIR$/mlx4j-example" />
             <option value="$PROJECT_DIR$/mlx4j-llm" />
           </set>
         </option>

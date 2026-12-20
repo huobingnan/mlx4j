@@ -1,5 +1,8 @@
 .gradle
 build/
+.native/
+hs_err_pid*.log
+replay_pid*.log
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
