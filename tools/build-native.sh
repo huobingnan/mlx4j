@@ -74,6 +74,20 @@ mkdir -p "$PREFIX/lib"
 cp -f "$MLX_PREFIX/mlx/lib/libmlx.dylib" "$PREFIX/lib/"
 cp -f "$MLX_PREFIX/mlx/lib/mlx.metallib" "$PREFIX/lib/"
 
+RESOURCE_ROOT="$ROOT/mlx4j-core/src/main/resources"
+RESOURCE_DIR="$RESOURCE_ROOT/io/mlx4j/core/native/mlx-c-${MLX_C_TAG#v}/macos-aarch64"
+mkdir -p "$RESOURCE_DIR"
+cp -f "$PREFIX/lib/libmlxc.dylib" "$RESOURCE_DIR/"
+cp -f "$PREFIX/lib/libmlx.dylib" "$RESOURCE_DIR/"
+cp -f "$PREFIX/lib/mlx.metallib" "$RESOURCE_DIR/"
+
+LICENSE_DIR="$RESOURCE_ROOT/META-INF/licenses"
+mkdir -p "$LICENSE_DIR"
+cp -f "$SRC_ROOT/mlx-c/LICENSE" "$LICENSE_DIR/mlx-c-LICENSE.txt"
+cp -f "$(find "$MLX_PREFIX" -path '*.dist-info/licenses/LICENSE' -print -quit)" \
+  "$LICENSE_DIR/mlx-LICENSE.txt"
+
 echo
 echo "Native libraries installed under: $PREFIX"
+echo "Bundled native resources staged under: $RESOURCE_DIR"
 echo "Run Java tests with MLX4J_NATIVE_DIR=$PREFIX"

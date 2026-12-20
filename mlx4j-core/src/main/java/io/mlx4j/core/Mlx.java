@@ -3,6 +3,8 @@ package io.mlx4j.core;
 import io.mlx4j.core.internal.NativeRuntime;
 import io.mlx4j.core.internal.NativeVersion;
 
+import java.nio.file.Path;
+
 /**
  * Runtime entry points for mlx4j-core.
  *
@@ -13,8 +15,9 @@ import io.mlx4j.core.internal.NativeVersion;
  *
  * <p>The binding searches for its native library in this order:
  * {@code -Dmlx4j.native.dir}, {@code MLX4J_NATIVE_DIR}, then
- * {@code java.library.path}. The directory (or its {@code lib} child) must
- * contain {@code libmlxc.dylib}, {@code libmlx.dylib}, and
+ * {@code java.library.path}. If none provides a runtime, it extracts the
+ * bundled macOS arm64 resources into {@code java.io.tmpdir}. Each directory
+ * must contain {@code libmlxc.dylib}, {@code libmlx.dylib}, and
  * {@code mlx.metallib}.</p>
  */
 public final class Mlx {
@@ -45,5 +48,20 @@ public final class Mlx {
      */
     public static String runtimeVersion() {
         return NativeVersion.runtimeVersion();
+    }
+
+    /**
+     * Returns the directory from which the native runtime was loaded.
+     *
+     * <p>For an explicit {@code -Dmlx4j.native.dir} or {@code MLX4J_NATIVE_DIR}
+     * it is the resolved directory that contains the three native files
+     * (possibly the {@code lib} child of an install prefix). For the bundled
+     * runtime it is the per-process directory under {@code java.io.tmpdir}
+     * created during initialization.</p>
+     *
+     * @return the absolute native library directory
+     */
+    public static Path nativeLibraryDirectory() {
+        return NativeRuntime.nativeLibraryDirectory();
     }
 }

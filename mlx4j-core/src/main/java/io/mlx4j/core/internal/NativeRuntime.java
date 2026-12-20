@@ -2,6 +2,9 @@ package io.mlx4j.core.internal;
 
 import io.mlx4j.core.MlxLoadException;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -13,24 +16,33 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Process-wide owner of the loaded native library, FFM symbols, and MLX error
- * callback. Loading is lazy because Java callers may only invoke the API with
- * their chosen native directory already present in the environment.
+ * callback. Loading, including bundled-resource extraction and dlopen, is
+ * lazy so that nothing native happens until the API is first used.
  */
 @SuppressWarnings("restricted")
 public final class NativeRuntime {
+    private static final String BUNDLED_NATIVE_ROOT =
+            "/io/mlx4j/core/native/mlx-c-0.4.1/macos-aarch64/";
+    private static final List<String> NATIVE_FILES =
+            List.of("libmlxc.dylib", "libmlx.dylib", "mlx.metallib");
+
     private static final Linker LINKER = Linker.nativeLinker();
     private static final MemorySegment ERROR_STUB = createErrorStub();
     private static final Object INIT_LOCK = new Object();
 
     private static volatile NativeSymbols symbols;
+    private static volatile Path nativeDirectory;
 
     private NativeRuntime() {
     }
@@ -54,12 +66,20 @@ public final class NativeRuntime {
         }
     }
 
+    public static Path nativeLibraryDirectory() {
+        symbols();
+        return nativeDirectory;
+    }
+
     private static NativeSymbols initialize() {
         if (ValueLayout.ADDRESS.byteSize() != 8) {
             throw new MlxLoadException("mlx4j requires a 64-bit Java runtime");
         }
         requireSupportedPlatform();
         Path libraryDirectory = resolveLibraryDirectory();
+        if (libraryDirectory == null) {
+            libraryDirectory = extractBundledRuntime();
+        }
         Path mlxc = libraryDirectory.resolve("libmlxc.dylib");
         requireFile(libraryDirectory, "libmlx.dylib");
         requireFile(libraryDirectory, "mlx.metallib");
@@ -77,6 +97,7 @@ public final class NativeRuntime {
         // Installing this callback before any operation is mandatory: the
         // default MLX handler prints the message and calls exit().
         loaded.setErrorHandler(ERROR_STUB);
+        nativeDirectory = libraryDirectory;
         return loaded;
     }
 
@@ -100,7 +121,6 @@ public final class NativeRuntime {
         }
 
         String libraryPath = System.getProperty("java.library.path", "");
-        List<Path> lookedAt = new ArrayList<>();
         for (String entry : libraryPath.split(java.io.File.pathSeparator)) {
             if (entry.isBlank()) {
                 continue;
@@ -109,11 +129,8 @@ public final class NativeRuntime {
             if (candidate != null) {
                 return candidate;
             }
-            lookedAt.add(Path.of(entry));
         }
-        throw new MlxLoadException("Cannot find libmlxc.dylib. Set -Dmlx4j.native.dir=/path/to/native/prefix "
-                + "or MLX4J_NATIVE_DIR. The directory must contain libmlxc.dylib, libmlx.dylib, and "
-                + "mlx.metallib. Checked java.library.path entries: " + lookedAt);
+        return null;
     }
 
     private static Path requireDirectory(String raw, String source) {
@@ -148,6 +165,77 @@ public final class NativeRuntime {
         if (!Files.isRegularFile(directory.resolve(filename))) {
             throw new MlxLoadException("Native runtime is incomplete: " + directory.resolve(filename)
                     + " is missing. Build the pinned fixture with tools/build-native.sh.");
+        }
+    }
+
+    private static Path extractBundledRuntime() {
+        Path directory;
+        try {
+            directory = Files.createTempDirectory(
+                    "mlx4j-native-", PosixFilePermissions.asFileAttribute(
+                            PosixFilePermissions.fromString("rwx------")));
+        } catch (IOException | UnsupportedOperationException exception) {
+            throw new MlxLoadException(
+                    "Could not create a temporary directory for the bundled MLX runtime", exception);
+        }
+
+        boolean complete = false;
+        try {
+            for (String filename : NATIVE_FILES) {
+                extractResource(filename, directory);
+            }
+            Runtime.getRuntime().addShutdownHook(
+                    new Thread(() -> deleteRecursively(directory), "mlx4j-native-cleanup"));
+            complete = true;
+            return directory;
+        } catch (IOException exception) {
+            throw new MlxLoadException(
+                    "Could not extract the bundled MLX runtime into " + directory, exception);
+        } finally {
+            if (!complete) {
+                deleteRecursively(directory);
+            }
+        }
+    }
+
+    private static void extractResource(String filename, Path directory) throws IOException {
+        String resourceName = BUNDLED_NATIVE_ROOT + filename;
+        InputStream input = NativeRuntime.class.getResourceAsStream(resourceName);
+        if (input == null) {
+            throw new MlxLoadException("Bundled MLX native resource is missing: " + resourceName
+                    + ". Use -Dmlx4j.native.dir=/path/to/native/prefix or MLX4J_NATIVE_DIR to "
+                    + "provide the runtime explicitly, or rebuild the native resource bundle "
+                    + "with tools/build-native.sh.");
+        }
+        Path target = directory.resolve(filename);
+        try (input;
+             OutputStream output = Files.newOutputStream(
+                     target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            input.transferTo(output);
+        }
+        if (Files.size(target) == 0) {
+            throw new MlxLoadException("Bundled MLX native resource is empty: " + resourceName);
+        }
+        try {
+            Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
+        } catch (UnsupportedOperationException ignored) {
+            // Loading a shared library does not require the executable bit;
+            // platform support is validated separately in requireSupportedPlatform.
+        }
+    }
+
+    private static void deleteRecursively(Path directory) {
+        try (Stream<Path> paths = Files.walk(directory)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // Best-effort shutdown cleanup. A leftover temp file is
+                    // preferable to aborting shutdown.
+                }
+            });
+        } catch (IOException ignored) {
+            // Best-effort cleanup.
         }
     }
 

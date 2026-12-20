@@ -7,6 +7,8 @@ allprojects {
     }
 }
 
+def explicitNativeDir = providers.systemProperty('mlx4j.native.dir')
+
 subprojects {
     apply plugin: 'java-library'
 
@@ -21,6 +23,12 @@ subprojects {
             languageVersion = JavaLanguageVersion.of(25)
         }
         withSourcesJar()
+    }
+
+    tasks.named('sourcesJar', Jar) {
+        // The native bundle is an implementation resource for the binary jar,
+        // not Java source code.
+        exclude 'io/mlx4j/core/native/**'
     }
 
     tasks.withType(JavaCompile).configureEach {
@@ -39,6 +47,15 @@ subprojects {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         jvmArgs += '--enable-native-access=ALL-UNNAMED'
+        if (explicitNativeDir.present) {
+            systemProperty 'mlx4j.native.dir', explicitNativeDir.get()
+        }
+    }
+
+    tasks.withType(JavaExec).configureEach {
+        if (explicitNativeDir.present) {
+            systemProperty 'mlx4j.native.dir', explicitNativeDir.get()
+        }
     }
 }
 

@@ -37,13 +37,16 @@ classpath 上使用，没有运行时第三方依赖。
 
 ```bash
 ./tools/build-native.sh
-export MLX4J_NATIVE_DIR="$PWD/.native/install"
 ```
 
 脚本把 `mlx-c v0.4.1` 构建成 `libmlxc.dylib`，并使用官方 `mlx-metal 0.30.1` wheel
 提供的、已编译的 MLX 库、头文件、CMake 配置和 `mlx.metallib`。官方的 MLX 二进制
 避免依赖本机未安装的 Apple Metal 命令行编译器；`mlx-c` 本身仍由本机 CMake 编译。
-首次执行需要网络。产物全部位于被忽略的 `.native/` 下，不提交到仓库。
+首次执行需要网络。构建中间产物位于被忽略的 `.native/` 下。脚本同时把
+`libmlxc.dylib`、`libmlx.dylib`、`mlx.metallib` 复制到
+`mlx4j-core/src/main/resources/io/mlx4j/core/native/mlx-c-0.4.1/macos-aarch64/`；
+这些资源会随 `mlx4j-core` 的 jar 一起发布，不需要在运行时设置环境变量。
+上游 MLX 和 `mlx-c` 的 MIT 许可文本也一并放入 `META-INF/licenses/`。
 
 脚本生成的目录包含：
 
@@ -55,8 +58,13 @@ export MLX4J_NATIVE_DIR="$PWD/.native/install"
 
 ```bash
 "$GRADLE" :mlx4j-core:test
+"$GRADLE" :mlx4j-core:integrationTest
+
+# 可选：显式使用本地构建目录而不使用 bundled resources
 MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 ```
+
+如果不指定 `MLX4J_NATIVE_DIR`，集成测试也会走 bundled resources 的临时解压和链接路径。
 
 `test` 是不加载原生库的纯 Java 测试。`integrationTest` 只运行带 `native` 标签的
 测试，必须使用真实的固定版本原生库；缺少库时会直接失败，不会跳过。
@@ -67,9 +75,12 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 启动参数：
 
 ```bash
-MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-example:run
-MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-example:runBasicDemo
+"$GRADLE" :mlx4j-example:run
+"$GRADLE" :mlx4j-example:runBasicDemo
 ```
+
+默认使用 jar 内的资源包；也可用 `MLX4J_NATIVE_DIR` 或
+`-Dmlx4j.native.dir` 覆盖。`run` 会打印最终实际加载的目录。
 
 - `run` 执行 `RuntimeCheck`：打印 Java、平台、MLX 版本，检查 CPU/GPU 的
   `softmax(x @ w + b)`，设备信息和全部 dtype 的字节往返。任何一项失败都以非零
@@ -103,10 +114,17 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 1. 系统属性 `mlx4j.native.dir`
 2. 环境变量 `MLX4J_NATIVE_DIR`
 3. `java.library.path` 中目录或其 `lib/` 子目录
+4. classpath 中由本 jar 提供的 bundled resources
 
 前两项的值可以是安装前缀（例如 `.native/install`），也可以直接是包含
 `libmlxc.dylib` 的目录。加载前会检查三个文件；加载后再检查本切片使用的每个 C
-符号。缺失符号会变成 `MlxLoadException`，而不是在调用中崩溃。
+符号。缺失符号会变成 `MlxLoadException`，而不是在调用中崩溃。显式指定了无效的
+`-Dmlx4j.native.dir` 或环境变量时会直接报错，不会偷偷回退到内置资源。
+
+走到第 4 步时，加载器在 `java.io.tmpdir` 下为当前进程创建一个仅有所有者权限的
+`mlx4j-native-*` 目录，把三个资源文件解压进去，再从这个目录完成 `dlopen` 和
+FFM 符号链接；正常 JVM 退出时用 shutdown hook 删除该临时目录。实际目录可通过
+`Mlx.nativeLibraryDirectory()` 查询（`RuntimeCheck` 也会打印）。
 
 ## API 语义
 

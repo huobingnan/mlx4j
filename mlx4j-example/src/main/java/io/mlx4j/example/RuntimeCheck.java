@@ -32,12 +32,15 @@ public final class RuntimeCheck {
         if (nativeDir == null || nativeDir.isBlank()) {
             nativeDir = System.getenv("MLX4J_NATIVE_DIR");
         }
-        System.out.println("  native directory: "
-                + (nativeDir == null || nativeDir.isBlank() ? "(java.library.path)" : nativeDir));
+        System.out.println("  native override: "
+                + (nativeDir == null || nativeDir.isBlank()
+                        ? "(none; java.library.path, then bundled resources)"
+                        : nativeDir));
 
         try {
             Mlx.initialize();
             System.out.println("  MLX runtime: " + Mlx.runtimeVersion());
+            System.out.println("  native directory: " + Mlx.nativeLibraryDirectory());
         } catch (RuntimeException exception) {
             System.out.println("  [FAIL] native runtime: " + exception.getMessage());
             exception.printStackTrace(System.out);
