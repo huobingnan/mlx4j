@@ -1,0 +1,5 @@
+rootProject.name = 'mlx4j'
+
+
+include 'mlx4j-core'
+include 'mlx4j-llm'
