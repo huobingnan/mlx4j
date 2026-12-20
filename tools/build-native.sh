@@ -75,11 +75,14 @@ cp -f "$MLX_PREFIX/mlx/lib/libmlx.dylib" "$PREFIX/lib/"
 cp -f "$MLX_PREFIX/mlx/lib/mlx.metallib" "$PREFIX/lib/"
 
 RESOURCE_ROOT="$ROOT/mlx4j-core/src/main/resources"
-RESOURCE_DIR="$RESOURCE_ROOT/io/mlx4j/core/native/mlx-c-${MLX_C_TAG#v}/macos-aarch64"
+RESOURCE_DIR="$RESOURCE_ROOT/stone/mlx4j/core/native/mlx-c-${MLX_C_TAG#v}/macos-aarch64"
 mkdir -p "$RESOURCE_DIR"
 cp -f "$PREFIX/lib/libmlxc.dylib" "$RESOURCE_DIR/"
 cp -f "$PREFIX/lib/libmlx.dylib" "$RESOURCE_DIR/"
-cp -f "$PREFIX/lib/mlx.metallib" "$RESOURCE_DIR/"
+# GitHub rejects blobs above 100 MiB. The metallib is ~100.3 MiB on disk,
+# so keep it gzip-compressed in the repository and inflate it at extraction.
+gzip -9 -n -c "$PREFIX/lib/mlx.metallib" > "$RESOURCE_DIR/mlx.metallib.gz"
+rm -f "$RESOURCE_DIR/mlx.metallib"
 
 LICENSE_DIR="$RESOURCE_ROOT/META-INF/licenses"
 mkdir -p "$LICENSE_DIR"

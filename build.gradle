@@ -1,5 +1,5 @@
 allprojects {
-    group = 'io.mlx4j'
+    group = 'stone.mlx4j'
     version = '0.0.1-SNAPSHOT'
 
     repositories {
@@ -28,7 +28,7 @@ subprojects {
     tasks.named('sourcesJar', Jar) {
         // The native bundle is an implementation resource for the binary jar,
         // not Java source code.
-        exclude 'io/mlx4j/core/native/**'
+        exclude 'stone/mlx4j/core/native/**'
     }
 
     tasks.withType(JavaCompile).configureEach {
@@ -89,7 +89,7 @@ project(':mlx4j-example') {
     }
 
     application {
-        mainClass = 'io.mlx4j.example.RuntimeCheck'
+        mainClass = 'stone.mlx4j.example.RuntimeCheck'
         applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
     }
 
@@ -101,7 +101,7 @@ project(':mlx4j-example') {
         group = 'application'
         description = 'Runs the basic tensor operations demo.'
         classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'io.mlx4j.example.BasicOperationsDemo'
+        mainClass = 'stone.mlx4j.example.BasicOperationsDemo'
         jvmArgs '--enable-native-access=ALL-UNNAMED'
     }
 }
