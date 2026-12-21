@@ -43,7 +43,7 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 为 1 字节、C 枚举为 32 位。当前加载器只接受 macOS arm64；不把其他平台的同名字段
 当成已验证 ABI。
 
-## M1 映射
+## 当前映射
 
 `→` 右边是 `mlx4j-core` 的 Java API。所有操作都显式接收 `MlxStream`。
 
@@ -74,6 +74,15 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_sum_axis` | `MlxArray.sum(axis, keepDims, stream)` |
 | `mlx_softmax` | `MlxArray.softmax(stream)`，全部轴 |
 | `mlx_softmax_axis` | `MlxArray.softmax(axis, stream)` |
+| `mlx_load` / `mlx_save` | `MlxIO.load(Path, MlxStream)` / `MlxIO.save(Path, MlxArray)`（NPY 单数组） |
+| `mlx_load_safetensors` | `MlxIO.loadSafetensors` 返回 `MlxSafetensors` |
+| `mlx_save_safetensors` | `MlxIO.saveSafetensors` |
+| `mlx_map_string_to_array_*` / `mlx_map_string_to_string_*` | safetensors 内部容器与迭代器；尚未公开通用 map API |
+
+本切片尚未绑定 `mlx_load_reader`、`mlx_save_writer`、
+`mlx_load_safetensors_reader`、`mlx_save_safetensors_writer` 及其 vtable，因为那需要
+把 Java 回调跨越 FFM upcall 生命周期并保持到 MLX 惰性图不再引用它为止；这部分留到
+后续阶段。
 
 ## 资源与错误规则
 

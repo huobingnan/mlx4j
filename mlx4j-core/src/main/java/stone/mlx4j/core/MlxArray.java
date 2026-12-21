@@ -35,6 +35,14 @@ public final class MlxArray implements AutoCloseable {
         this.handle = handle;
     }
 
+    static MlxArray wrap(NativeHandle handle) {
+        return new MlxArray(handle);
+    }
+
+    NativeHandle handle() {
+        return handle;
+    }
+
     /**
      * Creates an array by copying exactly {@code data.byteSize()} bytes using
      * C {@code mlx_array_new_data}.

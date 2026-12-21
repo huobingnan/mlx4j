@@ -4,9 +4,10 @@
 直接调用官方 MLX C API；`mlx4j-llm` 留给推理管线，`mlx4j-example` 提供可运行的
 运行检测和 API 演示。
 
-当前完成的是 **P0-1 基础切片**：锁定了 C API 版本，建立原生库加载、错误处理、
-资源生命周期和明确的 stream 所有权，并覆盖一部分张量创建、计算和读写接口。
-它不是完整的 MLX C API 绑定，也没有实现 LLM 管线。
+当前完成了 **P0-1 基础切片**，并在此基础上加入了 NPY 单数组和 safetensors
+文件 IO：锁定 C API 版本，建立原生库加载、错误处理、资源生命周期和明确的
+stream 所有权，覆盖一部分张量创建、计算、读写和 IO 接口。它不是完整的 MLX C
+API 绑定，也没有实现 LLM 管线。
 
 ## 版本契约
 
@@ -85,8 +86,8 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 `-Dmlx4j.native.dir` 覆盖。`run` 会打印最终实际加载的目录。
 
 - `run` 执行 `RuntimeCheck`：打印 Java、平台、MLX 版本，检查 CPU/GPU 的
-  `softmax(x @ w + b)`，设备信息和全部 dtype 的字节往返。任何一项失败都以非零
-  状态退出。
+  `softmax(x @ w + b)`，设备信息、全部 dtype 的字节往返以及 safetensors 文件
+  往返。任何一项失败都以非零状态退出。
 - `runBasicDemo` 执行 `BasicOperationsDemo`：演示创建、加减乘、矩阵乘、归约、
   重排、转置和 softmax，并打印每一步的形状和值。
 
@@ -104,6 +105,19 @@ try (MlxStream stream = MlxStream.cpu();
     float[] values = probabilities.toFloatArray(stream);
 }
 ```
+
+读取 safetensors 权重时：
+
+```java
+try (MlxStream stream = MlxStream.cpu();
+     MlxSafetensors archive = MlxIO.loadSafetensors(Path.of("model.safetensors"), stream)) {
+    MlxArray weight = archive.array("weight");
+    float[] values = weight.toFloatArray(stream);
+}
+```
+
+`archive.close()`（由上例的 try-with-resources 自动执行）会关闭从文件加载出的全部
+数组。单数组 NPY 使用 `MlxIO.save(Path, MlxArray)` 和 `MlxIO.load(Path, MlxStream)`。
 
 Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生访问权限：
 
@@ -157,6 +171,10 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 - **softmax 的两个入口不同。** `softmax(stream)` 对应 C 的 `mlx_softmax`，在全部轴
   上归一化；`softmax(axis, stream)` 对应 `mlx_softmax_axis`。不要把前者的行为当作
   Python `mx.softmax` 的默认“最后一个轴”。
+- **IO 容器所有权。** `MlxIO.loadSafetensors` 返回的 `MlxSafetensors` 拥有加载出的
+  全部数组；用 try-with-resources 关闭归档会释放它们。`MlxIO.saveSafetensors`
+  只读取调用方的数组，不会关闭输入。当前只绑定基于路径的 NPY 和 safetensors
+  入口；自定义 reader/writer vtable 和通用 map 容器 API 尚未公开。
 
 ## 当前覆盖范围
 
@@ -169,10 +187,13 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 - `MlxArray` 的数据创建、元数据、求值、连续化读取和释放
 - `add`、`multiply`、`matmul`、`reshape`、`transpose`、`sum`/`sum(axis)`、
   `softmax`/`softmax(axis)`
+- `MlxIO.load` / `MlxIO.save`：NPY 单数组
+- `MlxIO.loadSafetensors` / `saveSafetensors`：safetensors 数组与字符串 metadata
+  （内部通过 `mlx_map_string_to_array`、`mlx_map_string_to_string` 和迭代器实现）
 
-尚未包含：向量/字符串/映射、其余 ops、随机数、IO、FFT、线性代数、闭包、
-变换/编译、快速自定义算子、Metal、序列化和分布式。完整列表是后续 M2/M3 工作，
-不能把本切片当作完整 binding。
+尚未包含：公开的向量/字符串/映射容器 API、其余 ops、随机数、自定义 IO
+reader/writer、FFT、线性代数、闭包、变换/编译、快速自定义算子、Metal、序列化
+和分布式。完整列表是后续 M2/M3 工作，不能把本切片当作完整 binding。
 
 ## 目录
 

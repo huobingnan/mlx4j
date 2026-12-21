@@ -10,7 +10,7 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 
 /**
- * Resolved FFM downcall handles for the M1 part of the documented mlx-c API.
+ * Resolved FFM downcall handles for the documented mlx-c API used so far.
  */
 @SuppressWarnings("restricted")
 final class NativeSymbols {
@@ -51,6 +51,23 @@ final class NativeSymbols {
     final MethodHandle stringFree;
     final MethodHandle stringData;
     final MethodHandle version;
+
+    final MethodHandle load;
+    final MethodHandle save;
+    final MethodHandle loadSafetensors;
+    final MethodHandle saveSafetensors;
+    final MethodHandle mapArrayNew;
+    final MethodHandle mapArrayFree;
+    final MethodHandle mapArrayInsert;
+    final MethodHandle mapArrayIteratorNew;
+    final MethodHandle mapArrayIteratorNext;
+    final MethodHandle mapArrayIteratorFree;
+    final MethodHandle mapStringNew;
+    final MethodHandle mapStringFree;
+    final MethodHandle mapStringInsert;
+    final MethodHandle mapStringIteratorNew;
+    final MethodHandle mapStringIteratorNext;
+    final MethodHandle mapStringIteratorFree;
 
     private final MethodHandle setErrorHandler;
 
@@ -126,6 +143,46 @@ final class NativeSymbols {
                 FunctionDescriptor.of(ValueLayout.ADDRESS, FfmLayouts.HANDLE));
         version = link(lookup, "mlx_version",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+        load = link(lookup, "mlx_load",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, FfmLayouts.HANDLE));
+        save = link(lookup, "mlx_save",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE));
+        loadSafetensors = link(lookup, "mlx_load_safetensors",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, FfmLayouts.HANDLE));
+        saveSafetensors = link(lookup, "mlx_save_safetensors",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE));
+
+        mapArrayNew = link(lookup, "mlx_map_string_to_array_new",
+                FunctionDescriptor.of(FfmLayouts.HANDLE));
+        mapArrayFree = link(lookup, "mlx_map_string_to_array_free",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        mapArrayInsert = link(lookup, "mlx_map_string_to_array_insert",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.HANDLE,
+                        ValueLayout.ADDRESS, FfmLayouts.HANDLE));
+        mapArrayIteratorNew = link(lookup, "mlx_map_string_to_array_iterator_new",
+                FunctionDescriptor.of(FfmLayouts.MAP_ITERATOR, FfmLayouts.HANDLE));
+        mapArrayIteratorNext = link(lookup, "mlx_map_string_to_array_iterator_next",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, FfmLayouts.MAP_ITERATOR));
+        mapArrayIteratorFree = link(lookup, "mlx_map_string_to_array_iterator_free",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.MAP_ITERATOR));
+        mapStringNew = link(lookup, "mlx_map_string_to_string_new",
+                FunctionDescriptor.of(FfmLayouts.HANDLE));
+        mapStringFree = link(lookup, "mlx_map_string_to_string_free",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        mapStringInsert = link(lookup, "mlx_map_string_to_string_insert",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.HANDLE,
+                        ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        mapStringIteratorNew = link(lookup, "mlx_map_string_to_string_iterator_new",
+                FunctionDescriptor.of(FfmLayouts.MAP_ITERATOR, FfmLayouts.HANDLE));
+        mapStringIteratorNext = link(lookup, "mlx_map_string_to_string_iterator_next",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, FfmLayouts.MAP_ITERATOR));
+        mapStringIteratorFree = link(lookup, "mlx_map_string_to_string_iterator_free",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, FfmLayouts.MAP_ITERATOR));
         setErrorHandler = link(lookup, "mlx_set_error_handler",
                 FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     }

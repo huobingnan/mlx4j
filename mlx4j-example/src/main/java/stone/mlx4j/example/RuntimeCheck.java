@@ -5,10 +5,17 @@ import stone.mlx4j.core.DeviceType;
 import stone.mlx4j.core.Mlx;
 import stone.mlx4j.core.MlxArray;
 import stone.mlx4j.core.MlxDevice;
+import stone.mlx4j.core.MlxIO;
+import stone.mlx4j.core.MlxSafetensors;
 import stone.mlx4j.core.MlxStream;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
 
 /**
  * A small executable sanity check for the native runtime and the M1 API.
@@ -53,6 +60,7 @@ public final class RuntimeCheck {
         failures += check("GPU softmax graph", RuntimeCheck::checkGpuGraph);
         failures += check("device metadata and default streams", RuntimeCheck::checkDevices);
         failures += check("all dtype byte round-trips", RuntimeCheck::checkDtypes);
+        failures += check("safetensors file round-trip", RuntimeCheck::checkSafetensorsRoundTrip);
 
         if (failures == 0) {
             System.out.println("All checks passed.");
@@ -135,6 +143,36 @@ public final class RuntimeCheck {
                     if (!Arrays.equals(expected, array.toByteArray(stream))) {
                         throw new AssertionError("byte round-trip failed for " + dtype);
                     }
+                }
+            }
+        }
+    }
+
+    private static void checkSafetensorsRoundTrip() {
+        Path file = null;
+        try {
+            file = Files.createTempFile("mlx4j-runtime-check-", ".safetensors");
+            try (MlxStream stream = MlxStream.cpu();
+                 MlxArray left = MlxArray.ofFloats(new int[] {2}, new float[] {1, 2});
+                 MlxArray right = MlxArray.ofFloats(new int[] {2}, new float[] {3, 4})) {
+                Map<String, String> metadata = Map.of("probe", "runtime-check");
+                MlxIO.saveSafetensors(file, Map.of("left", left, "right", right), metadata);
+                try (MlxSafetensors archive = MlxIO.loadSafetensors(file, stream)) {
+                    if (!metadata.equals(archive.metadata())) {
+                        throw new AssertionError("metadata mismatch: " + archive.metadata());
+                    }
+                    assertClose(new float[] {1, 2}, archive.array("left").toFloatArray(stream));
+                    assertClose(new float[] {3, 4}, archive.array("right").toFloatArray(stream));
+                }
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        } finally {
+            if (file != null) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // Best-effort deletion of the probe file.
                 }
             }
         }

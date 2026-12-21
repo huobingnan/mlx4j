@@ -9,6 +9,7 @@ import java.lang.ref.Cleaner;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
 /**
@@ -50,6 +51,20 @@ public final class NativeHandle implements AutoCloseable {
         try {
             ensureOpen();
             return action.apply(state.cell);
+        } finally {
+            LIFECYCLE.unlock();
+        }
+    }
+
+    /**
+     * Runs an internal multi-call operation under the same process-wide
+     * lifecycle guard used by {@link #use(Function)}. Reentrant.
+     */
+    public static <T> T callLocked(Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        LIFECYCLE.lock();
+        try {
+            return action.get();
         } finally {
             LIFECYCLE.unlock();
         }
