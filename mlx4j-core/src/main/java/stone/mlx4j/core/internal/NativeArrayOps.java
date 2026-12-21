@@ -68,6 +68,37 @@ public final class NativeArrayOps {
         });
     }
 
+    public static NativeHandle newBool(boolean value) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return valueCall("mlx_array_new_bool", NativeArrayOps::release,
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewBool, allocator, value));
+    }
+
+    public static NativeHandle newInt(int value) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return valueCall("mlx_array_new_int", NativeArrayOps::release,
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewInt, allocator, value));
+    }
+
+    public static NativeHandle newFloat(float value) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return valueCall("mlx_array_new_float", NativeArrayOps::release,
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewFloat, allocator, value));
+    }
+
+    public static NativeHandle newFloat64(double value) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return valueCall("mlx_array_new_float64", NativeArrayOps::release,
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewFloat64, allocator, value));
+    }
+
+    public static NativeHandle newComplex(float real, float imaginary) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return valueCall("mlx_array_new_complex", NativeArrayOps::release,
+                allocator -> (MemorySegment) NativeSymbols.invoke(
+                        symbols.arrayNewComplex, allocator, real, imaginary));
+    }
+
     public static int[] shape(NativeHandle array) {
         return array.use(cell -> {
             NativeSymbols symbols = NativeRuntime.symbols();
@@ -123,6 +154,114 @@ public final class NativeArrayOps {
             long value = (long) NativeSymbols.invoke(NativeRuntime.symbols().arrayNbytes, cell);
             NativeErrors.checkNoError("mlx_array_nbytes");
             return value;
+        });
+    }
+
+    public static long itemsize(NativeHandle array) {
+        return array.use(cell -> {
+            NativeErrors.clear();
+            long value = (long) NativeSymbols.invoke(
+                    NativeRuntime.symbols().arrayItemsize, cell);
+            NativeErrors.checkNoError("mlx_array_itemsize");
+            return value;
+        });
+    }
+
+    public static long[] strides(NativeHandle array) {
+        return array.use(cell -> {
+            NativeSymbols symbols = NativeRuntime.symbols();
+            NativeErrors.clear();
+            long ndim = (long) NativeSymbols.invoke(symbols.arrayNdim, cell);
+            NativeErrors.checkNoError("mlx_array_ndim");
+            if (ndim < 0 || ndim > Integer.MAX_VALUE) {
+                throw new IllegalStateException("Invalid MLX array dimension: " + ndim);
+            }
+            NativeErrors.clear();
+            MemorySegment pointer = (MemorySegment) NativeSymbols.invoke(symbols.arrayStrides, cell);
+            NativeErrors.checkNoError("mlx_array_strides");
+            if (ndim == 0) {
+                return new long[0];
+            }
+            if (pointer.address() == 0) {
+                throw new MlxNativeException(
+                        "mlx_array_strides", "MLX returned a null strides pointer", 0);
+            }
+            MemorySegment values = pointer.reinterpret(ndim * Long.BYTES);
+            long[] result = new long[(int) ndim];
+            for (int index = 0; index < result.length; index++) {
+                result[index] = values.getAtIndex(ValueLayout.JAVA_LONG, index);
+            }
+            return result;
+        });
+    }
+
+    public static int dim(NativeHandle array, int dimension) {
+        return array.use(cell -> {
+            NativeErrors.clear();
+            int value = (int) NativeSymbols.invoke(
+                    NativeRuntime.symbols().arrayDim, cell, dimension);
+            NativeErrors.checkNoError("mlx_array_dim");
+            return value;
+        });
+    }
+
+    public static String describe(NativeHandle array) {
+        return array.use(cell ->
+                NativeDescriptions.read(
+                        NativeRuntime.symbols().arrayTostring, cell, "mlx_array_tostring"));
+    }
+
+    public static void waitForResult(NativeHandle array) {
+        array.use(cell -> {
+            NativeErrors.clear();
+            int status = (int) NativeSymbols.invoke(
+                    NativeRuntime.symbols().arrayWait, cell);
+            NativeErrors.checkStatus("_mlx_array_wait", status);
+            return null;
+        });
+    }
+
+    public static boolean isAvailable(NativeHandle array) {
+        return booleanFlag(array, NativeRuntime.symbols().arrayIsAvailable, "_mlx_array_is_available");
+    }
+
+    public static boolean isContiguous(NativeHandle array) {
+        return booleanFlag(array, NativeRuntime.symbols().arrayIsContiguous, "_mlx_array_is_contiguous");
+    }
+
+    public static boolean isRowContiguous(NativeHandle array) {
+        return booleanFlag(array, NativeRuntime.symbols().arrayIsRowContiguous, "_mlx_array_is_row_contiguous");
+    }
+
+    public static boolean isColContiguous(NativeHandle array) {
+        return booleanFlag(array, NativeRuntime.symbols().arrayIsColContiguous, "_mlx_array_is_col_contiguous");
+    }
+
+    public static byte[] itemBytes(NativeHandle array, int itemIndex, String operation) {
+        int size = DTypeCode.fromC(itemIndex).byteSize();
+        return array.use(cell -> {
+            try (Arena temporary = Arena.ofConfined()) {
+                MemorySegment out = temporary.allocate(size);
+                NativeErrors.clear();
+                int status = (int) NativeSymbols.invoke(
+                        NativeRuntime.symbols().arrayItem[itemIndex], out, cell);
+                NativeErrors.checkStatus(operation, status);
+                byte[] result = new byte[size];
+                MemorySegment.copy(out, ValueLayout.JAVA_BYTE, 0, result, 0, size);
+                return result;
+            }
+        });
+    }
+
+    private static boolean booleanFlag(NativeHandle array, MethodHandle function, String operation) {
+        return array.use(cell -> {
+            try (Arena temporary = Arena.ofConfined()) {
+                MemorySegment out = temporary.allocate(ValueLayout.JAVA_BOOLEAN);
+                NativeErrors.clear();
+                int status = (int) NativeSymbols.invoke(function, out, cell);
+                NativeErrors.checkStatus(operation, status);
+                return out.get(ValueLayout.JAVA_BOOLEAN, 0);
+            }
         });
     }
 

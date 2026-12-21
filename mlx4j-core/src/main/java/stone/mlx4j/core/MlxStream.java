@@ -80,6 +80,38 @@ public final class MlxStream implements AutoCloseable {
     }
 
     /**
+     * Returns MLX's textual description via {@code mlx_stream_tostring}.
+     */
+    public String describe() {
+        return NativeStreamOps.describe(handle);
+    }
+
+    /**
+     * Checks stream identity with {@code mlx_stream_equal}.
+     */
+    public boolean sameAs(MlxStream other) {
+        Objects.requireNonNull(other, "other");
+        return NativeStreamOps.sameAs(handle, other.handle);
+    }
+
+    /**
+     * Returns a new handle to this stream's device using
+     * {@code mlx_stream_get_device}.
+     *
+     * @return a new device handle owned by the caller
+     */
+    public MlxDevice device() {
+        return new MlxDevice(NativeStreamOps.device(handle));
+    }
+
+    /**
+     * Returns the stream index using {@code mlx_stream_get_index}.
+     */
+    public int index() {
+        return NativeStreamOps.index(handle);
+    }
+
+    /**
      * Returns whether this handle has been closed. No native call is made.
      *
      * @return {@code true} after {@link #close()}

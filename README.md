@@ -4,10 +4,10 @@
 直接调用官方 MLX C API；`mlx4j-llm` 留给推理管线，`mlx4j-example` 提供可运行的
 运行检测和 API 演示。
 
-当前完成了 **P0-1 基础切片**，并在此基础上加入了 NPY 单数组和 safetensors
-文件 IO：锁定 C API 版本，建立原生库加载、错误处理、资源生命周期和明确的
-stream 所有权，覆盖一部分张量创建、计算、读写和 IO 接口。它不是完整的 MLX C
-API 绑定，也没有实现 LLM 管线。
+当前完成了 **M0 基础框架**与 **M1 容器与补全层**：锁定 C API 版本，建立原生库加载、
+错误处理、资源生命周期和明确的 stream 所有权；补齐 Array/Device/Stream/String 的剩余
+入口、全部 Vectors、公开 Maps、Optionals 值类型和 Memory 统计/限制，并在此基础上提供
+NPY 单数组和 safetensors 文件 IO。它不是完整的 MLX C API 绑定，也没有实现 LLM 管线。
 
 ## 版本契约
 
@@ -19,6 +19,7 @@ API 绑定，也没有实现 LLM 管线。
 - C 公共头文件用于核对类型宽度与结构布局，不使用私有头文件或 C++ ABI。
 
 完整映射和边界见 [docs/mlx-c-contract.md](docs/mlx-c-contract.md)。
+官方全部模块的覆盖规划见 [docs/mlx-c-api-roadmap.md](docs/mlx-c-api-roadmap.md)。
 
 ## 环境与构建
 
@@ -174,7 +175,16 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 - **IO 容器所有权。** `MlxIO.loadSafetensors` 返回的 `MlxSafetensors` 拥有加载出的
   全部数组；用 try-with-resources 关闭归档会释放它们。`MlxIO.saveSafetensors`
   只读取调用方的数组，不会关闭输入。当前只绑定基于路径的 NPY 和 safetensors
-  入口；自定义 reader/writer vtable 和通用 map 容器 API 尚未公开。
+  入口；自定义 reader/writer vtable 尚未公开。
+- **容器所有权（M1）。** 向量与映射的写入会把 MLX 值拷入容器，源句柄可随后关闭；
+  `get()`/`toList()`/`entries()`/`find()` 返回新的拥有型句柄，由调用方关闭。缺键返回
+  `Optional.empty()`（对应 C 的状态 2），越界访问抛 `MlxNativeException`。
+- **内存统计与限制（M1）。** `MlxMemory` 读写**进程级**分配器状态，不持有句柄；
+  三个 setter 返回旧值，调用方应在自己改动结束后恢复。负数入参在进入原生层前抛
+  `IllegalArgumentException`。
+- **可选参数类型（M1）。** `MlxOptionalInt`/`MlxOptionalFloat`/`MlxOptionalDType`
+  对应按值传递的 C 结构；M1 只验证布局与编解码往返，按值传参的原生验证随 M2.1
+  第一个带 optional 参数的 op 落地。
 
 ## 当前覆盖范围
 
@@ -182,18 +192,25 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 
 - 加载、版本诊断、错误处理
 - `DType` 全部 14 个 C 枚举值
-- `MlxDevice` 的创建、类型、索引和释放
-- `MlxStream` 的 CPU/GPU 默认流、按设备取默认流、同步和释放
-- `MlxArray` 的数据创建、元数据、求值、连续化读取和释放
+- `MlxDevice` 的创建、类型、索引、默认设备读取、相等判断、描述和释放
+- `MlxStream` 的 CPU/GPU 默认流、按设备取默认流、同步、device/index 查询、相等判断、
+  描述和释放
+- `MlxArray` 的数据创建、元数据（itemsize/strides/dim/describe）、求值、连续化读取、
+  14 个标量 item 读取、可用性/等待/三种连续性查询和释放
+- `MlxString`（`of`/`value`/`copyFrom`）
+- `MlxArrayVector`、`MlxArrayVectorVector`、`MlxIntVector`、`MlxStringVector`：
+  44 个 vector 入口全部绑定并公开
+- `MlxStringArrayMap`、`MlxStringStringMap`：get/set 与迭代快照
+- `MlxOptionalInt`、`MlxOptionalFloat`、`MlxOptionalDType`
+- `MlxMemory`：9 个内存统计/限制入口
 - `add`、`multiply`、`matmul`、`reshape`、`transpose`、`sum`/`sum(axis)`、
   `softmax`/`softmax(axis)`
 - `MlxIO.load` / `MlxIO.save`：NPY 单数组
 - `MlxIO.loadSafetensors` / `saveSafetensors`：safetensors 数组与字符串 metadata
-  （内部通过 `mlx_map_string_to_array`、`mlx_map_string_to_string` 和迭代器实现）
 
-尚未包含：公开的向量/字符串/映射容器 API、其余 ops、随机数、自定义 IO
-reader/writer、FFT、线性代数、闭包、变换/编译、快速自定义算子、Metal、序列化
-和分布式。完整列表是后续 M2/M3 工作，不能把本切片当作完整 binding。
+尚未包含：其余 ops、随机数、自定义 IO reader/writer、FFT、线性代数、闭包、变换/编译、
+快速自定义算子、Metal、序列化和分布式。完整列表是后续 M2/M3 工作，不能把本切片当作
+完整 binding。当前绑定 156 个 `mlx_*` 符号（公共头文件共 575 个声明）。
 
 ## 目录
 
@@ -205,4 +222,5 @@ mlx4j-llm/                推理管线（尚未实现）
 mlx4j-example/            运行检测与 API 演示
 tools/build-native.sh     固定版本原生夹具构建
 docs/mlx-c-contract.md    MLX C 0.4.1 契约与当前映射
+docs/mlx-c-api-roadmap.md 全量官方 API 覆盖规划与阶段安排
 ```

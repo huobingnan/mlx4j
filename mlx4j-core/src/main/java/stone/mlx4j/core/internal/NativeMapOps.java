@@ -162,6 +162,85 @@ public final class NativeMapOps {
         return result;
     }
 
+    public static NativeHandle newArrayMapHandle() {
+        return NativeArrayOps.valueCall(
+                "mlx_map_string_to_array_new",
+                NativeMapOps::releaseArrayMap,
+                allocator -> (MemorySegment) NativeSymbols.invoke(
+                        NativeRuntime.symbols().mapArrayNew, allocator));
+    }
+
+    public static NativeHandle newStringMapHandle() {
+        return NativeArrayOps.valueCall(
+                "mlx_map_string_to_string_new",
+                NativeMapOps::releaseStringMap,
+                allocator -> (MemorySegment) NativeSymbols.invoke(
+                        NativeRuntime.symbols().mapStringNew, allocator));
+    }
+
+    /**
+     * Returns an owning copy of the array stored at {@code key}, or
+     * {@code null} when the key is absent.
+     */
+    public static NativeHandle findArray(MemorySegment mapCell, String key) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment cKey = NativeStrings.cString(temporary, key);
+            MemorySegment valueCell = temporary.allocate(FfmLayouts.HANDLE);
+            NativeErrors.clear();
+            int status = (int) NativeSymbols.invoke(
+                    symbols.mapArrayGet, valueCell, mapCell, cKey);
+            if (status == 2) {
+                NativeErrors.checkNoError("mlx_map_string_to_array_get");
+                return null;
+            }
+            NativeErrors.checkStatus("mlx_map_string_to_array_get", status);
+            if (NativeHandle.isEmpty(valueCell)) {
+                throw new MlxNativeException(
+                        "mlx_map_string_to_array_get",
+                        "MLX returned an empty array value for map key " + key,
+                        0);
+            }
+            return adoptValue(valueCell);
+        }
+    }
+
+    /**
+     * Returns the string stored at {@code key}, or {@code null} when the key
+     * is absent.
+     */
+    public static String findString(MemorySegment mapCell, String key) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment cKey = NativeStrings.cString(temporary, key);
+            MemorySegment valueOut = temporary.allocate(ValueLayout.ADDRESS);
+            NativeErrors.clear();
+            int status = (int) NativeSymbols.invoke(
+                    symbols.mapStringGet, valueOut, mapCell, cKey);
+            if (status == 2) {
+                NativeErrors.checkNoError("mlx_map_string_to_string_get");
+                return null;
+            }
+            NativeErrors.checkStatus("mlx_map_string_to_string_get", status);
+            return NativeStrings.readCString(
+                    valueOut.get(ValueLayout.ADDRESS, 0), "mlx_map_string_to_string_get");
+        }
+    }
+
+    public static void setArrayMap(MemorySegment destinationCell, MemorySegment sourceCell) {
+        NativeErrors.clear();
+        int status = (int) NativeSymbols.invoke(
+                NativeRuntime.symbols().mapArraySet, destinationCell, sourceCell);
+        NativeErrors.checkStatus("mlx_map_string_to_array_set", status);
+    }
+
+    public static void setStringMap(MemorySegment destinationCell, MemorySegment sourceCell) {
+        NativeErrors.clear();
+        int status = (int) NativeSymbols.invoke(
+                NativeRuntime.symbols().mapStringSet, destinationCell, sourceCell);
+        NativeErrors.checkStatus("mlx_map_string_to_string_set", status);
+    }
+
     public static int releaseArrayMap(MemorySegment map) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(

@@ -49,6 +49,31 @@ public final class NativeDeviceOps {
         });
     }
 
+    public static NativeHandle defaultDevice() {
+        return NativeArrayOps.outCall("mlx_get_default_device", NativeDeviceOps::release, out -> {
+            NativeErrors.clear();
+            int status = (int) NativeSymbols.invoke(
+                    NativeRuntime.symbols().getDefaultDevice, out);
+            NativeErrors.checkStatus("mlx_get_default_device", status);
+        });
+    }
+
+    public static String describe(NativeHandle device) {
+        return device.use(cell ->
+                NativeDescriptions.read(
+                        NativeRuntime.symbols().deviceTostring, cell, "mlx_device_tostring"));
+    }
+
+    public static boolean sameAs(NativeHandle left, NativeHandle right) {
+        return NativeHandle.callLocked(() -> left.use(leftCell -> right.use(rightCell -> {
+            NativeErrors.clear();
+            boolean result = (boolean) NativeSymbols.invoke(
+                    NativeRuntime.symbols().deviceEqual, leftCell, rightCell);
+            NativeErrors.checkNoError("mlx_device_equal");
+            return result;
+        })));
+    }
+
     public static int release(MemorySegment device) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().deviceFree, device);

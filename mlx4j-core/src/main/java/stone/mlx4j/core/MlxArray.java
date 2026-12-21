@@ -147,6 +147,64 @@ public final class MlxArray implements AutoCloseable {
     }
 
     /**
+     * Creates a zero-dimensional BOOL scalar with {@code mlx_array_new_bool}.
+     *
+     * @param value the scalar value
+     * @return a new owning array handle
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public static MlxArray ofScalar(boolean value) {
+        return new MlxArray(NativeArrayOps.newBool(value));
+    }
+
+    /**
+     * Creates a zero-dimensional INT32 scalar with {@code mlx_array_new_int}.
+     *
+     * @param value the scalar value
+     * @return a new owning array handle
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public static MlxArray ofScalar(int value) {
+        return new MlxArray(NativeArrayOps.newInt(value));
+    }
+
+    /**
+     * Creates a zero-dimensional FLOAT32 scalar with {@code mlx_array_new_float}.
+     *
+     * @param value the scalar value
+     * @return a new owning array handle
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public static MlxArray ofScalar(float value) {
+        return new MlxArray(NativeArrayOps.newFloat(value));
+    }
+
+    /**
+     * Creates a zero-dimensional FLOAT64 scalar with
+     * {@code mlx_array_new_float64}.
+     *
+     * @param value the scalar value
+     * @return a new owning array handle
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public static MlxArray ofScalar(double value) {
+        return new MlxArray(NativeArrayOps.newFloat64(value));
+    }
+
+    /**
+     * Creates a zero-dimensional COMPLEX64 scalar with
+     * {@code mlx_array_new_complex}.
+     *
+     * @param real the real part
+     * @param imaginary the imaginary part
+     * @return a new owning array handle
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public static MlxArray ofComplex(float real, float imaginary) {
+        return new MlxArray(NativeArrayOps.newComplex(real, imaginary));
+    }
+
+    /**
      * Returns the element type with C {@code mlx_array_dtype}.
      *
      * @return the array's element type
@@ -195,6 +253,266 @@ public final class MlxArray implements AutoCloseable {
      */
     public long nbytes() {
         return NativeArrayOps.nbytes(handle);
+    }
+
+    /**
+     * Returns the size of one element with C {@code mlx_array_itemsize}.
+     *
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long itemsize() {
+        return NativeArrayOps.itemsize(handle);
+    }
+
+    /**
+     * Returns a fresh copy of the strides obtained from
+     * {@code mlx_array_strides}.
+     *
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long[] strides() {
+        return NativeArrayOps.strides(handle);
+    }
+
+    /**
+     * Returns the extent of one dimension with C {@code mlx_array_dim}.
+     *
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public int dim(int dimension) {
+        return NativeArrayOps.dim(handle, dimension);
+    }
+
+    /**
+     * Returns MLX's textual description via {@code mlx_array_tostring}.
+     *
+     * @return the description MLX renders for this array
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public String describe() {
+        return NativeArrayOps.describe(handle);
+    }
+
+    /**
+     * Blocks until the array is available using {@code _mlx_array_wait}.
+     *
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public void waitForResult() {
+        NativeArrayOps.waitForResult(handle);
+    }
+
+    /**
+     * Returns whether the array has already been evaluated using
+     * {@code _mlx_array_is_available}.
+     *
+     * <p>A lazy array reports {@code false} until it is evaluated by
+     * {@link #eval()}, a data-reading method, or an operation that needs its
+     * values.</p>
+     *
+     * @return {@code true} when no further evaluation is needed
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean isAvailable() {
+        return NativeArrayOps.isAvailable(handle);
+    }
+
+    /**
+     * Returns whether the array's elements are laid out contiguously in memory
+     * using {@code _mlx_array_is_contiguous}.
+     *
+     * @return {@code true} when the array is contiguous in either order
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean isContiguous() {
+        return NativeArrayOps.isContiguous(handle);
+    }
+
+    /**
+     * Returns whether the array is contiguous in row-major order using
+     * {@code _mlx_array_is_row_contiguous}.
+     *
+     * @return {@code true} when the layout is row-major contiguous
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean isRowContiguous() {
+        return NativeArrayOps.isRowContiguous(handle);
+    }
+
+    /**
+     * Returns whether the array is contiguous in column-major order using
+     * {@code _mlx_array_is_col_contiguous}.
+     *
+     * @return {@code true} when the layout is column-major contiguous
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean isColContiguous() {
+        return NativeArrayOps.isColContiguous(handle);
+    }
+
+    /**
+     * Reads a BOOL scalar with {@code mlx_array_item_bool}.
+     *
+     * @return the single element as a boolean
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean itemBoolean() {
+        return bytes(0, "mlx_array_item_bool").get() != 0;
+    }
+
+    /**
+     * Reads a UINT8 scalar with {@code mlx_array_item_uint8}.
+     *
+     * @return the single element, zero-extended to {@code 0..255}
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public int itemUInt8() {
+        return bytes(1, "mlx_array_item_uint8").get() & 0xFF;
+    }
+
+    /**
+     * Reads a UINT16 scalar with {@code mlx_array_item_uint16}.
+     *
+     * @return the single element, zero-extended to {@code 0..65535}
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public int itemUInt16() {
+        return Short.toUnsignedInt(bytes(2, "mlx_array_item_uint16").getShort());
+    }
+
+    /**
+     * Reads a UINT32 scalar with {@code mlx_array_item_uint32}.
+     *
+     * @return the single element, zero-extended to {@code 0..4294967295}
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long itemUInt32() {
+        return Integer.toUnsignedLong(bytes(3, "mlx_array_item_uint32").getInt());
+    }
+
+    /**
+     * Returns the raw 64-bit pattern of a UINT64 scalar. Java has no unsigned
+     * long; use {@link Long#toUnsignedString(long)} to format values above
+     * {@link Long#MAX_VALUE}.
+     *
+     * @return the raw 64-bit pattern of the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long itemUInt64() {
+        return bytes(4, "mlx_array_item_uint64").getLong();
+    }
+
+    /**
+     * Reads an INT8 scalar with {@code mlx_array_item_int8}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public byte itemInt8() {
+        return bytes(5, "mlx_array_item_int8").get();
+    }
+
+    /**
+     * Reads an INT16 scalar with {@code mlx_array_item_int16}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public short itemInt16() {
+        return bytes(6, "mlx_array_item_int16").getShort();
+    }
+
+    /**
+     * Reads an INT32 scalar with {@code mlx_array_item_int32}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public int itemInt32() {
+        return bytes(7, "mlx_array_item_int32").getInt();
+    }
+
+    /**
+     * Reads an INT64 scalar with {@code mlx_array_item_int64}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long itemInt64() {
+        return bytes(8, "mlx_array_item_int64").getLong();
+    }
+
+    /**
+     * Reads a FLOAT16 scalar with {@code mlx_array_item_float16} and widens it
+     * to a Java {@code float}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public float itemFloat16() {
+        return Float.float16ToFloat(bytes(9, "mlx_array_item_float16").getShort());
+    }
+
+    /**
+     * Reads a FLOAT32 scalar with {@code mlx_array_item_float32}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public float itemFloat32() {
+        return bytes(10, "mlx_array_item_float32").getFloat();
+    }
+
+    /**
+     * Reads a FLOAT64 scalar with {@code mlx_array_item_float64}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public double itemFloat64() {
+        return bytes(11, "mlx_array_item_float64").getDouble();
+    }
+
+    /**
+     * Reads a BFLOAT16 scalar with {@code mlx_array_item_bfloat16} and widens
+     * it to a Java {@code float}.
+     *
+     * @return the single element
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public float itemBfloat16() {
+        int bits = Short.toUnsignedInt(bytes(12, "mlx_array_item_bfloat16").getShort());
+        return Float.intBitsToFloat(bits << 16);
+    }
+
+    /**
+     * Reads a COMPLEX64 scalar with {@code mlx_array_item_complex64}.
+     *
+     * @return a fresh array holding the real and imaginary parts
+     * @throws MlxNativeException if the array does not hold exactly one element
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public float[] itemComplex64() {
+        java.nio.ByteBuffer buffer = bytes(13, "mlx_array_item_complex64");
+        return new float[] {buffer.getFloat(), buffer.getFloat()};
+    }
+
+    private java.nio.ByteBuffer bytes(int itemIndex, String operation) {
+        return ByteBuffer.wrap(NativeArrayOps.itemBytes(handle, itemIndex, operation))
+                .order(ByteOrder.nativeOrder());
     }
 
     /**

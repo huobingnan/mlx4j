@@ -20,7 +20,7 @@ import java.util.Objects;
 public final class MlxDevice implements AutoCloseable {
     private final NativeHandle handle;
 
-    private MlxDevice(NativeHandle handle) {
+    MlxDevice(NativeHandle handle) {
         this.handle = handle;
     }
 
@@ -62,6 +62,16 @@ public final class MlxDevice implements AutoCloseable {
     }
 
     /**
+     * Returns a new handle to MLX's current default device with
+     * {@code mlx_get_default_device}.
+     *
+     * @return a new device handle owned by the caller
+     */
+    public static MlxDevice defaultDevice() {
+        return new MlxDevice(NativeDeviceOps.defaultDevice());
+    }
+
+    /**
      * Returns the device kind reported by {@code mlx_device_get_type}.
      *
      * @return the device kind
@@ -79,6 +89,22 @@ public final class MlxDevice implements AutoCloseable {
      */
     public int index() {
         return NativeDeviceOps.index(handle);
+    }
+
+    /**
+     * Returns MLX's textual description via {@code mlx_device_tostring}.
+     */
+    public String describe() {
+        return NativeDeviceOps.describe(handle);
+    }
+
+    /**
+     * Checks device equality with {@code mlx_device_equal}. This is MLX
+     * identity, not Java object identity.
+     */
+    public boolean sameAs(MlxDevice other) {
+        Objects.requireNonNull(other, "other");
+        return NativeDeviceOps.sameAs(handle, other.handle);
     }
 
     /**

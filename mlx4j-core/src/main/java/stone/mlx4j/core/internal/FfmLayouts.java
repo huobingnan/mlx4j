@@ -18,6 +18,21 @@ public final class FfmLayouts {
                     ValueLayout.ADDRESS.withName("ctx"),
                     ValueLayout.ADDRESS.withName("map_ctx"))
             .withName("mlx_map_iterator");
+    public static final StructLayout OPTIONAL_INT = MemoryLayout.structLayout(
+                    ValueLayout.JAVA_INT.withName("value"),
+                    ValueLayout.JAVA_BOOLEAN.withName("has_value"),
+                    MemoryLayout.paddingLayout(3))
+            .withName("mlx_optional_int");
+    public static final StructLayout OPTIONAL_FLOAT = MemoryLayout.structLayout(
+                    ValueLayout.JAVA_FLOAT.withName("value"),
+                    ValueLayout.JAVA_BOOLEAN.withName("has_value"),
+                    MemoryLayout.paddingLayout(3))
+            .withName("mlx_optional_float");
+    public static final StructLayout OPTIONAL_DTYPE = MemoryLayout.structLayout(
+                    ValueLayout.JAVA_INT.withName("value"),
+                    ValueLayout.JAVA_BOOLEAN.withName("has_value"),
+                    MemoryLayout.paddingLayout(3))
+            .withName("mlx_optional_dtype");
 
     private FfmLayouts() {
     }
