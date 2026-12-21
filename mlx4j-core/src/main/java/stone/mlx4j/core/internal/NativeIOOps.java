@@ -25,7 +25,7 @@ public final class NativeIOOps {
                     stream.use(streamCell -> {
                         NativeErrors.clear();
                         int status = (int) NativeSymbols.invoke(
-                                symbols.load, out, cFile, streamCell);
+                                symbols.LOAD, out, cFile, streamCell);
                         NativeErrors.checkStatus("mlx_load", status);
                         return null;
                     }));
@@ -40,7 +40,7 @@ public final class NativeIOOps {
             MemorySegment cFile = NativeStrings.cString(temporary, file.toString());
             array.use(arrayCell -> {
                 NativeErrors.clear();
-                int status = (int) NativeSymbols.invoke(symbols.save, cFile, arrayCell);
+                int status = (int) NativeSymbols.invoke(symbols.SAVE, cFile, arrayCell);
                 NativeErrors.checkStatus("mlx_save", status);
                 return null;
             });
@@ -64,7 +64,7 @@ public final class NativeIOOps {
                 stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.loadSafetensors,
+                            symbols.LOAD_SAFETENSORS,
                             arraysMap, metadataMap, cFile, streamCell);
                     NativeErrors.checkStatus("mlx_load_safetensors", status);
                     return null;
@@ -86,8 +86,8 @@ public final class NativeIOOps {
                 }
                 throw failure;
             } finally {
-                releaseMapQuietly(arraysMap, symbols.mapArrayFree);
-                releaseMapQuietly(metadataMap, symbols.mapStringFree);
+                releaseMapQuietly(arraysMap, symbols.MAP_STRING_TO_ARRAY_FREE);
+                releaseMapQuietly(metadataMap, symbols.MAP_STRING_TO_STRING_FREE);
             }
         }
     }
@@ -125,11 +125,11 @@ public final class NativeIOOps {
                 MemorySegment cFile = NativeStrings.cString(temporary, file.toString());
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        symbols.saveSafetensors, cFile, arraysMap, metadataMap);
+                        symbols.SAVE_SAFETENSORS, cFile, arraysMap, metadataMap);
                 NativeErrors.checkStatus("mlx_save_safetensors", status);
             } finally {
-                releaseMapQuietly(arraysMap, symbols.mapArrayFree);
-                releaseMapQuietly(metadataMap, symbols.mapStringFree);
+                releaseMapQuietly(arraysMap, symbols.MAP_STRING_TO_ARRAY_FREE);
+                releaseMapQuietly(metadataMap, symbols.MAP_STRING_TO_STRING_FREE);
             }
         }
     }

@@ -21,14 +21,14 @@ public final class NativeMapOps {
     public static MemorySegment createArrayMap(Arena arena) {
         return createMap(
                 arena,
-                NativeRuntime.symbols().mapArrayNew,
+                NativeRuntime.symbols().MAP_STRING_TO_ARRAY_NEW,
                 "mlx_map_string_to_array_new");
     }
 
     public static MemorySegment createStringMap(Arena arena) {
         return createMap(
                 arena,
-                NativeRuntime.symbols().mapStringNew,
+                NativeRuntime.symbols().MAP_STRING_TO_STRING_NEW,
                 "mlx_map_string_to_string_new");
     }
 
@@ -52,7 +52,7 @@ public final class NativeMapOps {
             value.use(valueCell -> {
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        symbols.mapArrayInsert, mapCell, cKey, valueCell);
+                        symbols.MAP_STRING_TO_ARRAY_INSERT, mapCell, cKey, valueCell);
                 NativeErrors.checkStatus("mlx_map_string_to_array_insert", status);
                 return null;
             });
@@ -66,7 +66,7 @@ public final class NativeMapOps {
             MemorySegment cValue = NativeStrings.cString(temporary, value);
             NativeErrors.clear();
             int status = (int) NativeSymbols.invoke(
-                    symbols.mapStringInsert, mapCell, cKey, cValue);
+                    symbols.MAP_STRING_TO_STRING_INSERT, mapCell, cKey, cValue);
             NativeErrors.checkStatus("mlx_map_string_to_string_insert", status);
         }
     }
@@ -78,7 +78,7 @@ public final class NativeMapOps {
             MemorySegment iterator = newIterator(
                     temporary,
                     mapCell,
-                    symbols.mapArrayIteratorNew,
+                    symbols.MAP_STRING_TO_ARRAY_ITERATOR_NEW,
                     "mlx_map_string_to_array_iterator_new");
             try {
                 MemorySegment keyOut = temporary.allocate(ValueLayout.ADDRESS);
@@ -88,7 +88,7 @@ public final class NativeMapOps {
                     valueOut.fill((byte) 0);
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.mapArrayIteratorNext, keyOut, valueOut, iterator);
+                            symbols.MAP_STRING_TO_ARRAY_ITERATOR_NEXT, keyOut, valueOut, iterator);
                     if (status == 2) {
                         NativeErrors.checkNoError("mlx_map_string_to_array_iterator_next");
                         break;
@@ -117,7 +117,7 @@ public final class NativeMapOps {
                     }
                 }
             } finally {
-                freeIteratorQuietly(symbols.mapArrayIteratorFree, iterator);
+                freeIteratorQuietly(symbols.MAP_STRING_TO_ARRAY_ITERATOR_FREE, iterator);
             }
         } catch (RuntimeException | Error failure) {
             closeArrayValues(result);
@@ -133,7 +133,7 @@ public final class NativeMapOps {
             MemorySegment iterator = newIterator(
                     temporary,
                     mapCell,
-                    symbols.mapStringIteratorNew,
+                    symbols.MAP_STRING_TO_STRING_ITERATOR_NEW,
                     "mlx_map_string_to_string_iterator_new");
             try {
                 MemorySegment keyOut = temporary.allocate(ValueLayout.ADDRESS);
@@ -141,7 +141,7 @@ public final class NativeMapOps {
                 while (true) {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.mapStringIteratorNext, keyOut, valueOut, iterator);
+                            symbols.MAP_STRING_TO_STRING_ITERATOR_NEXT, keyOut, valueOut, iterator);
                     if (status == 2) {
                         NativeErrors.checkNoError("mlx_map_string_to_string_iterator_next");
                         break;
@@ -156,7 +156,7 @@ public final class NativeMapOps {
                     result.put(key, value);
                 }
             } finally {
-                freeIteratorQuietly(symbols.mapStringIteratorFree, iterator);
+                freeIteratorQuietly(symbols.MAP_STRING_TO_STRING_ITERATOR_FREE, iterator);
             }
         }
         return result;
@@ -167,7 +167,7 @@ public final class NativeMapOps {
                 "mlx_map_string_to_array_new",
                 NativeMapOps::releaseArrayMap,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        NativeRuntime.symbols().mapArrayNew, allocator));
+                        NativeRuntime.symbols().MAP_STRING_TO_ARRAY_NEW, allocator));
     }
 
     public static NativeHandle newStringMapHandle() {
@@ -175,7 +175,7 @@ public final class NativeMapOps {
                 "mlx_map_string_to_string_new",
                 NativeMapOps::releaseStringMap,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        NativeRuntime.symbols().mapStringNew, allocator));
+                        NativeRuntime.symbols().MAP_STRING_TO_STRING_NEW, allocator));
     }
 
     /**
@@ -189,7 +189,7 @@ public final class NativeMapOps {
             MemorySegment valueCell = temporary.allocate(FfmLayouts.HANDLE);
             NativeErrors.clear();
             int status = (int) NativeSymbols.invoke(
-                    symbols.mapArrayGet, valueCell, mapCell, cKey);
+                    symbols.MAP_STRING_TO_ARRAY_GET, valueCell, mapCell, cKey);
             if (status == 2) {
                 NativeErrors.checkNoError("mlx_map_string_to_array_get");
                 return null;
@@ -216,7 +216,7 @@ public final class NativeMapOps {
             MemorySegment valueOut = temporary.allocate(ValueLayout.ADDRESS);
             NativeErrors.clear();
             int status = (int) NativeSymbols.invoke(
-                    symbols.mapStringGet, valueOut, mapCell, cKey);
+                    symbols.MAP_STRING_TO_STRING_GET, valueOut, mapCell, cKey);
             if (status == 2) {
                 NativeErrors.checkNoError("mlx_map_string_to_string_get");
                 return null;
@@ -230,21 +230,21 @@ public final class NativeMapOps {
     public static void setArrayMap(MemorySegment destinationCell, MemorySegment sourceCell) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(
-                NativeRuntime.symbols().mapArraySet, destinationCell, sourceCell);
+                NativeRuntime.symbols().MAP_STRING_TO_ARRAY_SET, destinationCell, sourceCell);
         NativeErrors.checkStatus("mlx_map_string_to_array_set", status);
     }
 
     public static void setStringMap(MemorySegment destinationCell, MemorySegment sourceCell) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(
-                NativeRuntime.symbols().mapStringSet, destinationCell, sourceCell);
+                NativeRuntime.symbols().MAP_STRING_TO_STRING_SET, destinationCell, sourceCell);
         NativeErrors.checkStatus("mlx_map_string_to_string_set", status);
     }
 
     public static int releaseArrayMap(MemorySegment map) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(
-                NativeRuntime.symbols().mapArrayFree, map);
+                NativeRuntime.symbols().MAP_STRING_TO_ARRAY_FREE, map);
         NativeErrors.checkStatus("mlx_map_string_to_array_free", status);
         return status;
     }
@@ -252,7 +252,7 @@ public final class NativeMapOps {
     public static int releaseStringMap(MemorySegment map) {
         NativeErrors.clear();
         int status = (int) NativeSymbols.invoke(
-                NativeRuntime.symbols().mapStringFree, map);
+                NativeRuntime.symbols().MAP_STRING_TO_STRING_FREE, map);
         NativeErrors.checkStatus("mlx_map_string_to_string_free", status);
         return status;
     }

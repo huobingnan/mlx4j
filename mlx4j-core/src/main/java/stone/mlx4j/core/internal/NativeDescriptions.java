@@ -25,11 +25,11 @@ public final class NativeDescriptions {
                 throw new MlxNativeException(operation, "MLX returned an empty description string", 0);
             }
             NativeErrors.clear();
-            MemorySegment data = (MemorySegment) NativeSymbols.invoke(symbols.stringData, stringCell);
+            MemorySegment data = (MemorySegment) NativeSymbols.invoke(symbols.STRING_DATA, stringCell);
             NativeErrors.checkNoError(operation);
             String result = NativeStrings.readCString(data, operation);
             NativeErrors.clear();
-            int freeStatus = (int) NativeSymbols.invoke(symbols.stringFree, stringCell);
+            int freeStatus = (int) NativeSymbols.invoke(symbols.STRING_FREE, stringCell);
             NativeErrors.checkStatus("mlx_string_free", freeStatus);
             return result;
         }

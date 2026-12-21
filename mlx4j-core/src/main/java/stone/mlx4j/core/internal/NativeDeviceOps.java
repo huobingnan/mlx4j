@@ -20,7 +20,7 @@ public final class NativeDeviceOps {
                 "mlx_device_new_type",
                 NativeDeviceOps::release,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        symbols.deviceNewType, allocator, code(type), index));
+                        symbols.DEVICE_NEW_TYPE, allocator, code(type), index));
     }
 
     public static DeviceType type(NativeHandle device) {
@@ -29,7 +29,7 @@ public final class NativeDeviceOps {
             try (Arena temporary = Arena.ofConfined()) {
                 MemorySegment result = temporary.allocate(ValueLayout.JAVA_INT);
                 NativeErrors.clear();
-                int status = (int) NativeSymbols.invoke(symbols.deviceGetType, result, cell);
+                int status = (int) NativeSymbols.invoke(symbols.DEVICE_GET_TYPE, result, cell);
                 NativeErrors.checkStatus("mlx_device_get_type", status);
                 return fromCode(result.get(ValueLayout.JAVA_INT, 0));
             }
@@ -42,7 +42,7 @@ public final class NativeDeviceOps {
             try (Arena temporary = Arena.ofConfined()) {
                 MemorySegment result = temporary.allocate(ValueLayout.JAVA_INT);
                 NativeErrors.clear();
-                int status = (int) NativeSymbols.invoke(symbols.deviceGetIndex, result, cell);
+                int status = (int) NativeSymbols.invoke(symbols.DEVICE_GET_INDEX, result, cell);
                 NativeErrors.checkStatus("mlx_device_get_index", status);
                 return result.get(ValueLayout.JAVA_INT, 0);
             }
@@ -53,7 +53,7 @@ public final class NativeDeviceOps {
         return NativeArrayOps.outCall("mlx_get_default_device", NativeDeviceOps::release, out -> {
             NativeErrors.clear();
             int status = (int) NativeSymbols.invoke(
-                    NativeRuntime.symbols().getDefaultDevice, out);
+                    NativeRuntime.symbols().GET_DEFAULT_DEVICE, out);
             NativeErrors.checkStatus("mlx_get_default_device", status);
         });
     }
@@ -61,14 +61,14 @@ public final class NativeDeviceOps {
     public static String describe(NativeHandle device) {
         return device.use(cell ->
                 NativeDescriptions.read(
-                        NativeRuntime.symbols().deviceTostring, cell, "mlx_device_tostring"));
+                        NativeRuntime.symbols().DEVICE_TOSTRING, cell, "mlx_device_tostring"));
     }
 
     public static boolean sameAs(NativeHandle left, NativeHandle right) {
         return NativeHandle.callLocked(() -> left.use(leftCell -> right.use(rightCell -> {
             NativeErrors.clear();
             boolean result = (boolean) NativeSymbols.invoke(
-                    NativeRuntime.symbols().deviceEqual, leftCell, rightCell);
+                    NativeRuntime.symbols().DEVICE_EQUAL, leftCell, rightCell);
             NativeErrors.checkNoError("mlx_device_equal");
             return result;
         })));
@@ -76,7 +76,7 @@ public final class NativeDeviceOps {
 
     public static int release(MemorySegment device) {
         NativeErrors.clear();
-        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().deviceFree, device);
+        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().DEVICE_FREE, device);
         NativeErrors.checkStatus("mlx_device_free", status);
         return status;
     }

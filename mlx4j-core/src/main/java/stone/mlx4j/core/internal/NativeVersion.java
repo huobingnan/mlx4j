@@ -22,14 +22,14 @@ public final class NativeVersion {
                 allocator -> {
                     MemorySegment empty = allocator.allocate(1);
                     empty.set(ValueLayout.JAVA_BYTE, 0, (byte) 0);
-                    return (MemorySegment) NativeSymbols.invoke(symbols.stringNewData, allocator, empty);
+                    return (MemorySegment) NativeSymbols.invoke(symbols.STRING_NEW_DATA, allocator, empty);
                 })) {
             return string.use(cell -> {
                 NativeErrors.clear();
-                int status = (int) NativeSymbols.invoke(symbols.version, cell);
+                int status = (int) NativeSymbols.invoke(symbols.VERSION, cell);
                 NativeErrors.checkStatus("mlx_version", status);
                 NativeErrors.clear();
-                MemorySegment data = (MemorySegment) NativeSymbols.invoke(symbols.stringData, cell);
+                MemorySegment data = (MemorySegment) NativeSymbols.invoke(symbols.STRING_DATA, cell);
                 NativeErrors.checkNoError("mlx_string_data");
                 if (data.address() == 0) {
                     throw new MlxNativeException(
@@ -42,7 +42,7 @@ public final class NativeVersion {
 
     private static int releaseString(MemorySegment string) {
         NativeErrors.clear();
-        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().stringFree, string);
+        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().STRING_FREE, string);
         NativeErrors.checkStatus("mlx_string_free", status);
         return status;
     }

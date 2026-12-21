@@ -41,7 +41,7 @@ public final class NativeArrayOps {
                     "mlx_array_new_data",
                     NativeArrayOps::release,
                     allocator -> (MemorySegment) NativeSymbols.invoke(
-                            symbols.arrayNewData, allocator,
+                            symbols.ARRAY_NEW_DATA, allocator,
                             nativeData, nativeShape, shape.length, DTypeCode.of(dtype)));
         }
     }
@@ -49,7 +49,7 @@ public final class NativeArrayOps {
     public static DType dtype(NativeHandle array) {
         return array.use(cell -> {
             NativeErrors.clear();
-            int code = (int) NativeSymbols.invoke(NativeRuntime.symbols().arrayDtype, cell);
+            int code = (int) NativeSymbols.invoke(NativeRuntime.symbols().ARRAY_DTYPE, cell);
             NativeErrors.checkNoError("mlx_array_dtype");
             return DTypeCode.fromC(code);
         });
@@ -58,45 +58,45 @@ public final class NativeArrayOps {
     public static NativeHandle newBool(boolean value) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return valueCall("mlx_array_new_bool", NativeArrayOps::release,
-                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewBool, allocator, value));
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_NEW_BOOL, allocator, value));
     }
 
     public static NativeHandle newInt(int value) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return valueCall("mlx_array_new_int", NativeArrayOps::release,
-                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewInt, allocator, value));
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_NEW_INT, allocator, value));
     }
 
     public static NativeHandle newFloat(float value) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return valueCall("mlx_array_new_float", NativeArrayOps::release,
-                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewFloat, allocator, value));
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_NEW_FLOAT, allocator, value));
     }
 
     public static NativeHandle newFloat64(double value) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return valueCall("mlx_array_new_float64", NativeArrayOps::release,
-                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.arrayNewFloat64, allocator, value));
+                allocator -> (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_NEW_FLOAT64, allocator, value));
     }
 
     public static NativeHandle newComplex(float real, float imaginary) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return valueCall("mlx_array_new_complex", NativeArrayOps::release,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        symbols.arrayNewComplex, allocator, real, imaginary));
+                        symbols.ARRAY_NEW_COMPLEX, allocator, real, imaginary));
     }
 
     public static int[] shape(NativeHandle array) {
         return array.use(cell -> {
             NativeSymbols symbols = NativeRuntime.symbols();
             NativeErrors.clear();
-            long ndim = (long) NativeSymbols.invoke(symbols.arrayNdim, cell);
+            long ndim = (long) NativeSymbols.invoke(symbols.ARRAY_NDIM, cell);
             NativeErrors.checkNoError("mlx_array_ndim");
             if (ndim < 0 || ndim > Integer.MAX_VALUE) {
                 throw new IllegalStateException("Invalid MLX array dimension: " + ndim);
             }
             NativeErrors.clear();
-            MemorySegment pointer = (MemorySegment) NativeSymbols.invoke(symbols.arrayShape, cell);
+            MemorySegment pointer = (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_SHAPE, cell);
             NativeErrors.checkNoError("mlx_array_shape");
             if (ndim == 0) {
                 return new int[0];
@@ -117,7 +117,7 @@ public final class NativeArrayOps {
     public static int ndim(NativeHandle array) {
         return array.use(cell -> {
             NativeErrors.clear();
-            long ndim = (long) NativeSymbols.invoke(NativeRuntime.symbols().arrayNdim, cell);
+            long ndim = (long) NativeSymbols.invoke(NativeRuntime.symbols().ARRAY_NDIM, cell);
             NativeErrors.checkNoError("mlx_array_ndim");
             if (ndim < 0 || ndim > Integer.MAX_VALUE) {
                 throw new IllegalStateException("Invalid MLX array dimension: " + ndim);
@@ -129,7 +129,7 @@ public final class NativeArrayOps {
     public static long size(NativeHandle array) {
         return array.use(cell -> {
             NativeErrors.clear();
-            long value = (long) NativeSymbols.invoke(NativeRuntime.symbols().arraySize, cell);
+            long value = (long) NativeSymbols.invoke(NativeRuntime.symbols().ARRAY_SIZE, cell);
             NativeErrors.checkNoError("mlx_array_size");
             return value;
         });
@@ -138,7 +138,7 @@ public final class NativeArrayOps {
     public static long nbytes(NativeHandle array) {
         return array.use(cell -> {
             NativeErrors.clear();
-            long value = (long) NativeSymbols.invoke(NativeRuntime.symbols().arrayNbytes, cell);
+            long value = (long) NativeSymbols.invoke(NativeRuntime.symbols().ARRAY_NBYTES, cell);
             NativeErrors.checkNoError("mlx_array_nbytes");
             return value;
         });
@@ -148,7 +148,7 @@ public final class NativeArrayOps {
         return array.use(cell -> {
             NativeErrors.clear();
             long value = (long) NativeSymbols.invoke(
-                    NativeRuntime.symbols().arrayItemsize, cell);
+                    NativeRuntime.symbols().ARRAY_ITEMSIZE, cell);
             NativeErrors.checkNoError("mlx_array_itemsize");
             return value;
         });
@@ -158,13 +158,13 @@ public final class NativeArrayOps {
         return array.use(cell -> {
             NativeSymbols symbols = NativeRuntime.symbols();
             NativeErrors.clear();
-            long ndim = (long) NativeSymbols.invoke(symbols.arrayNdim, cell);
+            long ndim = (long) NativeSymbols.invoke(symbols.ARRAY_NDIM, cell);
             NativeErrors.checkNoError("mlx_array_ndim");
             if (ndim < 0 || ndim > Integer.MAX_VALUE) {
                 throw new IllegalStateException("Invalid MLX array dimension: " + ndim);
             }
             NativeErrors.clear();
-            MemorySegment pointer = (MemorySegment) NativeSymbols.invoke(symbols.arrayStrides, cell);
+            MemorySegment pointer = (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_STRIDES, cell);
             NativeErrors.checkNoError("mlx_array_strides");
             if (ndim == 0) {
                 return new long[0];
@@ -186,7 +186,7 @@ public final class NativeArrayOps {
         return array.use(cell -> {
             NativeErrors.clear();
             int value = (int) NativeSymbols.invoke(
-                    NativeRuntime.symbols().arrayDim, cell, dimension);
+                    NativeRuntime.symbols().ARRAY_DIM, cell, dimension);
             NativeErrors.checkNoError("mlx_array_dim");
             return value;
         });
@@ -195,33 +195,33 @@ public final class NativeArrayOps {
     public static String describe(NativeHandle array) {
         return array.use(cell ->
                 NativeDescriptions.read(
-                        NativeRuntime.symbols().arrayTostring, cell, "mlx_array_tostring"));
+                        NativeRuntime.symbols().ARRAY_TOSTRING, cell, "mlx_array_tostring"));
     }
 
     public static void waitForResult(NativeHandle array) {
         array.use(cell -> {
             NativeErrors.clear();
             int status = (int) NativeSymbols.invoke(
-                    NativeRuntime.symbols().arrayWait, cell);
+                    NativeRuntime.symbols().ARRAY_WAIT, cell);
             NativeErrors.checkStatus("_mlx_array_wait", status);
             return null;
         });
     }
 
     public static boolean isAvailable(NativeHandle array) {
-        return booleanFlag(array, NativeRuntime.symbols().arrayIsAvailable, "_mlx_array_is_available");
+        return booleanFlag(array, NativeRuntime.symbols().ARRAY_IS_AVAILABLE, "_mlx_array_is_available");
     }
 
     public static boolean isContiguous(NativeHandle array) {
-        return booleanFlag(array, NativeRuntime.symbols().arrayIsContiguous, "_mlx_array_is_contiguous");
+        return booleanFlag(array, NativeRuntime.symbols().ARRAY_IS_CONTIGUOUS, "_mlx_array_is_contiguous");
     }
 
     public static boolean isRowContiguous(NativeHandle array) {
-        return booleanFlag(array, NativeRuntime.symbols().arrayIsRowContiguous, "_mlx_array_is_row_contiguous");
+        return booleanFlag(array, NativeRuntime.symbols().ARRAY_IS_ROW_CONTIGUOUS, "_mlx_array_is_row_contiguous");
     }
 
     public static boolean isColContiguous(NativeHandle array) {
-        return booleanFlag(array, NativeRuntime.symbols().arrayIsColContiguous, "_mlx_array_is_col_contiguous");
+        return booleanFlag(array, NativeRuntime.symbols().ARRAY_IS_COL_CONTIGUOUS, "_mlx_array_is_col_contiguous");
     }
 
     public static byte[] itemBytes(NativeHandle array, int itemIndex, String operation) {
@@ -231,7 +231,7 @@ public final class NativeArrayOps {
                 MemorySegment out = temporary.allocate(size);
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        NativeRuntime.symbols().arrayItem[itemIndex], out, cell);
+                        NativeRuntime.symbols().ARRAY_ITEM[itemIndex], out, cell);
                 NativeErrors.checkStatus(operation, status);
                 byte[] result = new byte[size];
                 MemorySegment.copy(out, ValueLayout.JAVA_BYTE, 0, result, 0, size);
@@ -256,7 +256,7 @@ public final class NativeArrayOps {
         array.use(cell -> {
             NativeSymbols symbols = NativeRuntime.symbols();
             NativeErrors.clear();
-            int status = (int) NativeSymbols.invoke(symbols.arrayEval, cell);
+            int status = (int) NativeSymbols.invoke(symbols.ARRAY_EVAL, cell);
             NativeErrors.checkStatus("mlx_array_eval", status);
             return null;
         });
@@ -265,20 +265,20 @@ public final class NativeArrayOps {
     public static NativeHandle contiguous(NativeHandle array, NativeHandle stream) {
         NativeSymbols symbols = NativeRuntime.symbols();
         return outCall("mlx_contiguous", NativeArrayOps::release, out -> {
-            asResult(out, "mlx_contiguous", symbols.contiguous, array, stream);
+            asResult(out, "mlx_contiguous", symbols.CONTIGUOUS, array, stream);
         });
     }
 
     public static NativeHandle add(NativeHandle a, NativeHandle b, NativeHandle stream) {
-        return binary("mlx_add", NativeRuntime.symbols().add, a, b, stream);
+        return binary("mlx_add", NativeRuntime.symbols().ADD, a, b, stream);
     }
 
     public static NativeHandle multiply(NativeHandle a, NativeHandle b, NativeHandle stream) {
-        return binary("mlx_multiply", NativeRuntime.symbols().multiply, a, b, stream);
+        return binary("mlx_multiply", NativeRuntime.symbols().MULTIPLY, a, b, stream);
     }
 
     public static NativeHandle matmul(NativeHandle a, NativeHandle b, NativeHandle stream) {
-        return binary("mlx_matmul", NativeRuntime.symbols().matmul, a, b, stream);
+        return binary("mlx_matmul", NativeRuntime.symbols().MATMUL, a, b, stream);
     }
 
     public static NativeHandle reshape(NativeHandle array, int[] shape, NativeHandle stream) {
@@ -290,7 +290,7 @@ public final class NativeArrayOps {
                     array.use(arrayCell -> stream.use(streamCell -> {
                         NativeErrors.clear();
                         int status = (int) NativeSymbols.invoke(
-                                symbols.reshape, out, arrayCell, nativeShape, (long) shape.length, streamCell);
+                                symbols.RESHAPE, out, arrayCell, nativeShape, (long) shape.length, streamCell);
                         NativeErrors.checkStatus("mlx_reshape", status);
                         return null;
                     })));
@@ -302,7 +302,7 @@ public final class NativeArrayOps {
         return outCall("mlx_transpose", NativeArrayOps::release, out ->
                 array.use(arrayCell -> stream.use(streamCell -> {
                     NativeErrors.clear();
-                    int status = (int) NativeSymbols.invoke(symbols.transpose, out, arrayCell, streamCell);
+                    int status = (int) NativeSymbols.invoke(symbols.TRANSPOSE, out, arrayCell, streamCell);
                     NativeErrors.checkStatus("mlx_transpose", status);
                     return null;
                 })));
@@ -313,7 +313,7 @@ public final class NativeArrayOps {
         return outCall("mlx_sum", NativeArrayOps::release, out ->
                 array.use(arrayCell -> stream.use(streamCell -> {
                     NativeErrors.clear();
-                    int status = (int) NativeSymbols.invoke(symbols.sum, out, arrayCell, keepDims, streamCell);
+                    int status = (int) NativeSymbols.invoke(symbols.SUM, out, arrayCell, keepDims, streamCell);
                     NativeErrors.checkStatus("mlx_sum", status);
                     return null;
                 })));
@@ -326,7 +326,7 @@ public final class NativeArrayOps {
                 array.use(arrayCell -> stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.sumAxis, out, arrayCell, axis, keepDims, streamCell);
+                            symbols.SUM_AXIS, out, arrayCell, axis, keepDims, streamCell);
                     NativeErrors.checkStatus("mlx_sum_axis", status);
                     return null;
                 })));
@@ -338,7 +338,7 @@ public final class NativeArrayOps {
                 array.use(arrayCell -> stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.softmax, out, arrayCell, precise, streamCell);
+                            symbols.SOFTMAX, out, arrayCell, precise, streamCell);
                     NativeErrors.checkStatus("mlx_softmax", status);
                     return null;
                 })));
@@ -351,7 +351,7 @@ public final class NativeArrayOps {
                 array.use(arrayCell -> stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.softmaxAxis, out, arrayCell, axis, precise, streamCell);
+                            symbols.SOFTMAX_AXIS, out, arrayCell, axis, precise, streamCell);
                     NativeErrors.checkStatus("mlx_softmax_axis", status);
                     return null;
                 })));
@@ -368,7 +368,7 @@ public final class NativeArrayOps {
                     stream.use(streamCell -> {
                         NativeErrors.clear();
                         int status = (int) NativeSymbols.invoke(
-                                symbols.zeros, out, nativeShape, (long) shape.length,
+                                symbols.ZEROS, out, nativeShape, (long) shape.length,
                                 DTypeCode.of(dtype), streamCell);
                         NativeErrors.checkStatus("mlx_zeros", status);
                         return null;
@@ -387,7 +387,7 @@ public final class NativeArrayOps {
                     stream.use(streamCell -> {
                         NativeErrors.clear();
                         int status = (int) NativeSymbols.invoke(
-                                symbols.ones, out, nativeShape, (long) shape.length,
+                                symbols.ONES, out, nativeShape, (long) shape.length,
                                 DTypeCode.of(dtype), streamCell);
                         NativeErrors.checkStatus("mlx_ones", status);
                         return null;
@@ -408,7 +408,7 @@ public final class NativeArrayOps {
                     values.use(valuesCell -> stream.use(streamCell -> {
                         NativeErrors.clear();
                         int status = (int) NativeSymbols.invoke(
-                                symbols.full, out, nativeShape, (long) shape.length,
+                                symbols.FULL, out, nativeShape, (long) shape.length,
                                 valuesCell, DTypeCode.of(dtype), streamCell);
                         NativeErrors.checkStatus("mlx_full", status);
                         return null;
@@ -424,7 +424,7 @@ public final class NativeArrayOps {
                 stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.arange, out, start, stop, step, DTypeCode.of(dtype), streamCell);
+                            symbols.ARANGE, out, start, stop, step, DTypeCode.of(dtype), streamCell);
                     NativeErrors.checkStatus("mlx_arange", status);
                     return null;
                 }));
@@ -438,7 +438,7 @@ public final class NativeArrayOps {
                 stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            symbols.linspace, out, start, stop, count,
+                            symbols.LINSPACE, out, start, stop, count,
                             DTypeCode.of(dtype), streamCell);
                     NativeErrors.checkStatus("mlx_linspace", status);
                     return null;
@@ -451,10 +451,10 @@ public final class NativeArrayOps {
             return contiguous.use(cell -> {
                 NativeSymbols symbols = NativeRuntime.symbols();
                 NativeErrors.clear();
-                long count = (long) NativeSymbols.invoke(symbols.arrayNbytes, cell);
+                long count = (long) NativeSymbols.invoke(symbols.ARRAY_NBYTES, cell);
                 NativeErrors.checkNoError("mlx_array_nbytes");
                 NativeErrors.clear();
-                int dtypeCode = (int) NativeSymbols.invoke(symbols.arrayDtype, cell);
+                int dtypeCode = (int) NativeSymbols.invoke(symbols.ARRAY_DTYPE, cell);
                 NativeErrors.checkNoError("mlx_array_dtype");
                 DTypeCode.fromC(dtypeCode);
                 if (count > Integer.MAX_VALUE) {
@@ -465,7 +465,7 @@ public final class NativeArrayOps {
                 }
                 NativeErrors.clear();
                 MemorySegment pointer =
-                        (MemorySegment) NativeSymbols.invoke(symbols.arrayData[dtypeCode], cell);
+                        (MemorySegment) NativeSymbols.invoke(symbols.ARRAY_DATA[dtypeCode], cell);
                 NativeErrors.checkNoError("mlx_array_data");
                 if (pointer.address() == 0) {
                     throw new MlxNativeException(
@@ -480,7 +480,7 @@ public final class NativeArrayOps {
 
     public static int release(MemorySegment array) {
         NativeErrors.clear();
-        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().arrayFree, array);
+        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().ARRAY_FREE, array);
         NativeErrors.checkStatus("mlx_array_free", status);
         return status;
     }

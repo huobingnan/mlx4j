@@ -183,6 +183,9 @@ C API 的包装值，无法回收这些调度资源。因此 M1 使用
 
 1. **绑定**：在 `internal/NativeSymbols` 链接 C 符号，在 `internal/NativeArrayOps`
    （或对应模块的 `Native*Ops`）写出 downcall，沿用 `outCall`/`valueCall` 的所有权模板。
+   符号字段名沿用 mlx-c 风格大写下划线：去掉 `mlx_` / `_mlx_` 前缀后整体大写，
+   `mlx_array_new_data` 对应 `ARRAY_NEW_DATA`，`mlx_map_string_to_array_new` 对应
+   `MAP_STRING_TO_ARRAY_NEW`；字段仍是实例字段，因为原生库是懒加载的。
 2. **公开 Java API**：实例方法放在 `MlxArray`（接收者自带 session），创建型 op 放在
    `MlxSession`。**方法签名里不再出现 stream 参数。**
 3. **测试**：CPU/GPU 各一个数值用例，加上广播/形状/参数边界用例。

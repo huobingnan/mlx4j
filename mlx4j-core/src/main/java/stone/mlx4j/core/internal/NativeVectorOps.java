@@ -22,7 +22,7 @@ public final class NativeVectorOps {
 
     public static NativeHandle newArrayVector() {
         return newVector("mlx_vector_array_new",
-                NativeRuntime.symbols().vectorArrayNew, NativeVectorOps::releaseArrayVector);
+                NativeRuntime.symbols().VECTOR_ARRAY_NEW, NativeVectorOps::releaseArrayVector);
     }
 
     public static NativeHandle newArrayVector(List<NativeHandle> values) {
@@ -33,7 +33,7 @@ public final class NativeVectorOps {
                     try (Arena temporary = Arena.ofConfined()) {
                         MemorySegment data = handleArray(temporary, values);
                         return (MemorySegment) NativeSymbols.invoke(
-                                NativeRuntime.symbols().vectorArrayNewData,
+                                NativeRuntime.symbols().VECTOR_ARRAY_NEW_DATA,
                                 allocator, data, (long) values.size());
                     }
                 }));
@@ -45,11 +45,11 @@ public final class NativeVectorOps {
                 NativeVectorOps::releaseArrayVector,
                 allocator -> value.use(cell ->
                         (MemorySegment) NativeSymbols.invoke(
-                                symbols.vectorArrayNewValue, allocator, cell)));
+                                symbols.VECTOR_ARRAY_NEW_VALUE, allocator, cell)));
     }
 
     public static void setArrayVector(NativeHandle vector, NativeHandle source) {
-        setFrom(vector, source, NativeRuntime.symbols().vectorArraySet, "mlx_vector_array_set");
+        setFrom(vector, source, NativeRuntime.symbols().VECTOR_ARRAY_SET, "mlx_vector_array_set");
     }
 
     public static void setArrayVectorData(NativeHandle vector, List<NativeHandle> values) {
@@ -69,7 +69,7 @@ public final class NativeVectorOps {
     }
 
     public static long arrayVectorSize(NativeHandle vector) {
-        return size(vector, NativeRuntime.symbols().vectorArraySize, "mlx_vector_array_size");
+        return size(vector, NativeRuntime.symbols().VECTOR_ARRAY_SIZE, "mlx_vector_array_size");
     }
 
     public static NativeHandle arrayVectorGet(NativeHandle vector, long index) {
@@ -77,14 +77,14 @@ public final class NativeVectorOps {
                 vector.use(cell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            NativeRuntime.symbols().vectorArrayGet, out, cell, index);
+                            NativeRuntime.symbols().VECTOR_ARRAY_GET, out, cell, index);
                     NativeErrors.checkStatus("mlx_vector_array_get", status);
                     return null;
                 }));
     }
 
     public static int releaseArrayVector(MemorySegment vector) {
-        return release(vector, NativeRuntime.symbols().vectorArrayFree, "mlx_vector_array_free");
+        return release(vector, NativeRuntime.symbols().VECTOR_ARRAY_FREE, "mlx_vector_array_free");
     }
 
     // ------------------------------------------------------------------
@@ -93,7 +93,7 @@ public final class NativeVectorOps {
 
     public static NativeHandle newVectorVector() {
         return newVector("mlx_vector_vector_array_new",
-                NativeRuntime.symbols().vectorVectorArrayNew, NativeVectorOps::releaseVectorVector);
+                NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_NEW, NativeVectorOps::releaseVectorVector);
     }
 
     public static NativeHandle newVectorVector(List<NativeHandle> values) {
@@ -104,7 +104,7 @@ public final class NativeVectorOps {
                     try (Arena temporary = Arena.ofConfined()) {
                         MemorySegment data = handleArray(temporary, values);
                         return (MemorySegment) NativeSymbols.invoke(
-                                NativeRuntime.symbols().vectorVectorArrayNewData,
+                                NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_NEW_DATA,
                                 allocator, data, (long) values.size());
                     }
                 }));
@@ -116,11 +116,11 @@ public final class NativeVectorOps {
                 NativeVectorOps::releaseVectorVector,
                 allocator -> value.use(cell ->
                         (MemorySegment) NativeSymbols.invoke(
-                                symbols.vectorVectorArrayNewValue, allocator, cell)));
+                                symbols.VECTOR_VECTOR_ARRAY_NEW_VALUE, allocator, cell)));
     }
 
     public static void setVectorVector(NativeHandle vector, NativeHandle source) {
-        setFrom(vector, source, NativeRuntime.symbols().vectorVectorArraySet,
+        setFrom(vector, source, NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_SET,
                 "mlx_vector_vector_array_set");
     }
 
@@ -141,7 +141,7 @@ public final class NativeVectorOps {
     }
 
     public static long vectorVectorSize(NativeHandle vector) {
-        return size(vector, NativeRuntime.symbols().vectorVectorArraySize,
+        return size(vector, NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_SIZE,
                 "mlx_vector_vector_array_size");
     }
 
@@ -153,14 +153,14 @@ public final class NativeVectorOps {
                         vector.use(cell -> {
                             NativeErrors.clear();
                             int status = (int) NativeSymbols.invoke(
-                                    NativeRuntime.symbols().vectorVectorArrayGet, out, cell, index);
+                                    NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_GET, out, cell, index);
                             NativeErrors.checkStatus("mlx_vector_vector_array_get", status);
                             return null;
                         }));
     }
 
     public static int releaseVectorVector(MemorySegment vector) {
-        return release(vector, NativeRuntime.symbols().vectorVectorArrayFree,
+        return release(vector, NativeRuntime.symbols().VECTOR_VECTOR_ARRAY_FREE,
                 "mlx_vector_vector_array_free");
     }
 
@@ -170,7 +170,7 @@ public final class NativeVectorOps {
 
     public static NativeHandle newIntVector() {
         return newVector("mlx_vector_int_new",
-                NativeRuntime.symbols().vectorIntNew, NativeVectorOps::releaseIntVector);
+                NativeRuntime.symbols().VECTOR_INT_NEW, NativeVectorOps::releaseIntVector);
     }
 
     public static NativeHandle newIntVector(int[] values) {
@@ -181,7 +181,7 @@ public final class NativeVectorOps {
                     try (Arena temporary = Arena.ofConfined()) {
                         MemorySegment data = intArray(temporary, values);
                         return (MemorySegment) NativeSymbols.invoke(
-                                NativeRuntime.symbols().vectorIntNewData,
+                                NativeRuntime.symbols().VECTOR_INT_NEW_DATA,
                                 allocator, data, (long) values.length);
                     }
                 }));
@@ -191,11 +191,11 @@ public final class NativeVectorOps {
         return NativeArrayOps.valueCall("mlx_vector_int_new_value",
                 NativeVectorOps::releaseIntVector,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        NativeRuntime.symbols().vectorIntNewValue, allocator, value));
+                        NativeRuntime.symbols().VECTOR_INT_NEW_VALUE, allocator, value));
     }
 
     public static void setIntVector(NativeHandle vector, NativeHandle source) {
-        setFrom(vector, source, NativeRuntime.symbols().vectorIntSet, "mlx_vector_int_set");
+        setFrom(vector, source, NativeRuntime.symbols().VECTOR_INT_SET, "mlx_vector_int_set");
     }
 
     public static void setIntVectorData(NativeHandle vector, int[] values) {
@@ -215,7 +215,7 @@ public final class NativeVectorOps {
     }
 
     public static long intVectorSize(NativeHandle vector) {
-        return size(vector, NativeRuntime.symbols().vectorIntSize, "mlx_vector_int_size");
+        return size(vector, NativeRuntime.symbols().VECTOR_INT_SIZE, "mlx_vector_int_size");
     }
 
     public static int intVectorGet(NativeHandle vector, long index) {
@@ -224,7 +224,7 @@ public final class NativeVectorOps {
                 MemorySegment out = temporary.allocate(ValueLayout.JAVA_INT);
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        NativeRuntime.symbols().vectorIntGet, out, cell, index);
+                        NativeRuntime.symbols().VECTOR_INT_GET, out, cell, index);
                 NativeErrors.checkStatus("mlx_vector_int_get", status);
                 return out.get(ValueLayout.JAVA_INT, 0);
             }
@@ -232,7 +232,7 @@ public final class NativeVectorOps {
     }
 
     public static int releaseIntVector(MemorySegment vector) {
-        return release(vector, NativeRuntime.symbols().vectorIntFree, "mlx_vector_int_free");
+        return release(vector, NativeRuntime.symbols().VECTOR_INT_FREE, "mlx_vector_int_free");
     }
 
     // ------------------------------------------------------------------
@@ -241,7 +241,7 @@ public final class NativeVectorOps {
 
     public static NativeHandle newStringVector() {
         return newVector("mlx_vector_string_new",
-                NativeRuntime.symbols().vectorStringNew, NativeVectorOps::releaseStringVector);
+                NativeRuntime.symbols().VECTOR_STRING_NEW, NativeVectorOps::releaseStringVector);
     }
 
     public static NativeHandle newStringVector(List<String> values) {
@@ -252,7 +252,7 @@ public final class NativeVectorOps {
                     try (Arena temporary = Arena.ofConfined()) {
                         MemorySegment data = stringArray(temporary, values);
                         return (MemorySegment) NativeSymbols.invoke(
-                                NativeRuntime.symbols().vectorStringNewData,
+                                NativeRuntime.symbols().VECTOR_STRING_NEW_DATA,
                                 allocator, data, (long) values.size());
                     }
                 }));
@@ -266,13 +266,13 @@ public final class NativeVectorOps {
                     try (Arena temporary = Arena.ofConfined()) {
                         MemorySegment cValue = NativeStrings.cString(temporary, value);
                         return (MemorySegment) NativeSymbols.invoke(
-                                symbols.vectorStringNewValue, allocator, cValue);
+                                symbols.VECTOR_STRING_NEW_VALUE, allocator, cValue);
                     }
                 });
     }
 
     public static void setStringVector(NativeHandle vector, NativeHandle source) {
-        setFrom(vector, source, NativeRuntime.symbols().vectorStringSet, "mlx_vector_string_set");
+        setFrom(vector, source, NativeRuntime.symbols().VECTOR_STRING_SET, "mlx_vector_string_set");
     }
 
     public static void setStringVectorData(NativeHandle vector, List<String> values) {
@@ -292,7 +292,7 @@ public final class NativeVectorOps {
     }
 
     public static long stringVectorSize(NativeHandle vector) {
-        return size(vector, NativeRuntime.symbols().vectorStringSize, "mlx_vector_string_size");
+        return size(vector, NativeRuntime.symbols().VECTOR_STRING_SIZE, "mlx_vector_string_size");
     }
 
     public static String stringVectorGet(NativeHandle vector, long index) {
@@ -301,7 +301,7 @@ public final class NativeVectorOps {
                 MemorySegment out = temporary.allocate(ValueLayout.ADDRESS);
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        NativeRuntime.symbols().vectorStringGet, out, cell, index);
+                        NativeRuntime.symbols().VECTOR_STRING_GET, out, cell, index);
                 NativeErrors.checkStatus("mlx_vector_string_get", status);
                 return NativeStrings.readCString(
                         out.get(ValueLayout.ADDRESS, 0), "mlx_vector_string_get");
@@ -310,7 +310,7 @@ public final class NativeVectorOps {
     }
 
     public static int releaseStringVector(MemorySegment vector) {
-        return release(vector, NativeRuntime.symbols().vectorStringFree, "mlx_vector_string_free");
+        return release(vector, NativeRuntime.symbols().VECTOR_STRING_FREE, "mlx_vector_string_free");
     }
 
     // ------------------------------------------------------------------
@@ -352,7 +352,7 @@ public final class NativeVectorOps {
     private static void updateArrayValue(
             NativeHandle vector, NativeHandle value, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorArraySetValue : symbols.vectorArrayAppendValue;
+        MethodHandle function = replace ? symbols.VECTOR_ARRAY_SET_VALUE : symbols.VECTOR_ARRAY_APPEND_VALUE;
         String operation = replace ? "mlx_vector_array_set_value" : "mlx_vector_array_append_value";
         NativeHandle.callLocked(() -> vector.use(vectorCell -> value.use(valueCell -> {
             NativeErrors.clear();
@@ -365,7 +365,7 @@ public final class NativeVectorOps {
     private static void updateArrayData(
             NativeHandle vector, List<NativeHandle> values, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorArraySetData : symbols.vectorArrayAppendData;
+        MethodHandle function = replace ? symbols.VECTOR_ARRAY_SET_DATA : symbols.VECTOR_ARRAY_APPEND_DATA;
         String operation = replace ? "mlx_vector_array_set_data" : "mlx_vector_array_append_data";
         NativeHandle.callLocked(() -> vector.use(vectorCell -> {
             try (Arena temporary = Arena.ofConfined()) {
@@ -382,7 +382,7 @@ public final class NativeVectorOps {
             NativeHandle vector, NativeHandle value, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
         MethodHandle function = replace
-                ? symbols.vectorVectorArraySetValue : symbols.vectorVectorArrayAppendValue;
+                ? symbols.VECTOR_VECTOR_ARRAY_SET_VALUE : symbols.VECTOR_VECTOR_ARRAY_APPEND_VALUE;
         String operation = replace
                 ? "mlx_vector_vector_array_set_value" : "mlx_vector_vector_array_append_value";
         NativeHandle.callLocked(() -> vector.use(vectorCell -> value.use(valueCell -> {
@@ -397,7 +397,7 @@ public final class NativeVectorOps {
             NativeHandle vector, List<NativeHandle> values, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
         MethodHandle function = replace
-                ? symbols.vectorVectorArraySetData : symbols.vectorVectorArrayAppendData;
+                ? symbols.VECTOR_VECTOR_ARRAY_SET_DATA : symbols.VECTOR_VECTOR_ARRAY_APPEND_DATA;
         String operation = replace
                 ? "mlx_vector_vector_array_set_data" : "mlx_vector_vector_array_append_data";
         NativeHandle.callLocked(() -> vector.use(vectorCell -> {
@@ -413,7 +413,7 @@ public final class NativeVectorOps {
 
     private static void updateIntValue(NativeHandle vector, int value, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorIntSetValue : symbols.vectorIntAppendValue;
+        MethodHandle function = replace ? symbols.VECTOR_INT_SET_VALUE : symbols.VECTOR_INT_APPEND_VALUE;
         String operation = replace ? "mlx_vector_int_set_value" : "mlx_vector_int_append_value";
         vector.use(vectorCell -> {
             NativeErrors.clear();
@@ -425,7 +425,7 @@ public final class NativeVectorOps {
 
     private static void updateIntData(NativeHandle vector, int[] values, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorIntSetData : symbols.vectorIntAppendData;
+        MethodHandle function = replace ? symbols.VECTOR_INT_SET_DATA : symbols.VECTOR_INT_APPEND_DATA;
         String operation = replace ? "mlx_vector_int_set_data" : "mlx_vector_int_append_data";
         vector.use(vectorCell -> {
             try (Arena temporary = Arena.ofConfined()) {
@@ -440,7 +440,7 @@ public final class NativeVectorOps {
 
     private static void updateStringValue(NativeHandle vector, String value, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorStringSetValue : symbols.vectorStringAppendValue;
+        MethodHandle function = replace ? symbols.VECTOR_STRING_SET_VALUE : symbols.VECTOR_STRING_APPEND_VALUE;
         String operation = replace ? "mlx_vector_string_set_value" : "mlx_vector_string_append_value";
         vector.use(vectorCell -> {
             try (Arena temporary = Arena.ofConfined()) {
@@ -456,7 +456,7 @@ public final class NativeVectorOps {
     private static void updateStringData(
             NativeHandle vector, List<String> values, boolean replace) {
         NativeSymbols symbols = NativeRuntime.symbols();
-        MethodHandle function = replace ? symbols.vectorStringSetData : symbols.vectorStringAppendData;
+        MethodHandle function = replace ? symbols.VECTOR_STRING_SET_DATA : symbols.VECTOR_STRING_APPEND_DATA;
         String operation = replace ? "mlx_vector_string_set_data" : "mlx_vector_string_append_data";
         vector.use(vectorCell -> {
             try (Arena temporary = Arena.ofConfined()) {

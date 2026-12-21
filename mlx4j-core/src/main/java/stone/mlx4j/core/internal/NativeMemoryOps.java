@@ -19,39 +19,39 @@ public final class NativeMemoryOps {
     }
 
     public static long activeMemory() {
-        return read(NativeRuntime.symbols().getActiveMemory, "mlx_get_active_memory");
+        return read(NativeRuntime.symbols().GET_ACTIVE_MEMORY, "mlx_get_active_memory");
     }
 
     public static long cacheMemory() {
-        return read(NativeRuntime.symbols().getCacheMemory, "mlx_get_cache_memory");
+        return read(NativeRuntime.symbols().GET_CACHE_MEMORY, "mlx_get_cache_memory");
     }
 
     public static long memoryLimit() {
-        return read(NativeRuntime.symbols().getMemoryLimit, "mlx_get_memory_limit");
+        return read(NativeRuntime.symbols().GET_MEMORY_LIMIT, "mlx_get_memory_limit");
     }
 
     public static long peakMemory() {
-        return read(NativeRuntime.symbols().getPeakMemory, "mlx_get_peak_memory");
+        return read(NativeRuntime.symbols().GET_PEAK_MEMORY, "mlx_get_peak_memory");
     }
 
     public static void clearCache() {
-        statusOnly(NativeRuntime.symbols().clearCache, "mlx_clear_cache");
+        statusOnly(NativeRuntime.symbols().CLEAR_CACHE, "mlx_clear_cache");
     }
 
     public static void resetPeakMemory() {
-        statusOnly(NativeRuntime.symbols().resetPeakMemory, "mlx_reset_peak_memory");
+        statusOnly(NativeRuntime.symbols().RESET_PEAK_MEMORY, "mlx_reset_peak_memory");
     }
 
     public static long setCacheLimit(long limit) {
-        return write(NativeRuntime.symbols().setCacheLimit, limit, "mlx_set_cache_limit");
+        return write(NativeRuntime.symbols().SET_CACHE_LIMIT, limit, "mlx_set_cache_limit");
     }
 
     public static long setMemoryLimit(long limit) {
-        return write(NativeRuntime.symbols().setMemoryLimit, limit, "mlx_set_memory_limit");
+        return write(NativeRuntime.symbols().SET_MEMORY_LIMIT, limit, "mlx_set_memory_limit");
     }
 
     public static long setWiredLimit(long limit) {
-        return write(NativeRuntime.symbols().setWiredLimit, limit, "mlx_set_wired_limit");
+        return write(NativeRuntime.symbols().SET_WIRED_LIMIT, limit, "mlx_set_wired_limit");
     }
 
     private static long read(MethodHandle function, String operation) {

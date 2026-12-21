@@ -16,7 +16,7 @@ public final class NativeStreamOps {
                 "mlx_default_cpu_stream_new",
                 NativeStreamOps::release,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        NativeRuntime.symbols().defaultCpuStreamNew, allocator));
+                        NativeRuntime.symbols().DEFAULT_CPU_STREAM_NEW, allocator));
     }
 
     public static NativeHandle gpu() {
@@ -24,7 +24,7 @@ public final class NativeStreamOps {
                 "mlx_default_gpu_stream_new",
                 NativeStreamOps::release,
                 allocator -> (MemorySegment) NativeSymbols.invoke(
-                        NativeRuntime.symbols().defaultGpuStreamNew, allocator));
+                        NativeRuntime.symbols().DEFAULT_GPU_STREAM_NEW, allocator));
     }
 
     public static NativeHandle onDevice(NativeHandle device) {
@@ -32,7 +32,7 @@ public final class NativeStreamOps {
         return NativeArrayOps.outCall("mlx_get_default_stream", NativeStreamOps::release, out ->
                 device.use(cell -> {
                     NativeErrors.clear();
-                    int status = (int) NativeSymbols.invoke(symbols.getDefaultStream, out, cell);
+                    int status = (int) NativeSymbols.invoke(symbols.GET_DEFAULT_STREAM, out, cell);
                     NativeErrors.checkStatus("mlx_get_default_stream", status);
                     return null;
                 }));
@@ -41,7 +41,7 @@ public final class NativeStreamOps {
     public static void synchronize(NativeHandle stream) {
         stream.use(cell -> {
             NativeErrors.clear();
-            int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().synchronize, cell);
+            int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().SYNCHRONIZE, cell);
             NativeErrors.checkStatus("mlx_synchronize", status);
             return null;
         });
@@ -50,14 +50,14 @@ public final class NativeStreamOps {
     public static String describe(NativeHandle stream) {
         return stream.use(cell ->
                 NativeDescriptions.read(
-                        NativeRuntime.symbols().streamTostring, cell, "mlx_stream_tostring"));
+                        NativeRuntime.symbols().STREAM_TOSTRING, cell, "mlx_stream_tostring"));
     }
 
     public static boolean sameAs(NativeHandle left, NativeHandle right) {
         return NativeHandle.callLocked(() -> left.use(leftCell -> right.use(rightCell -> {
             NativeErrors.clear();
             boolean result = (boolean) NativeSymbols.invoke(
-                    NativeRuntime.symbols().streamEqual, leftCell, rightCell);
+                    NativeRuntime.symbols().STREAM_EQUAL, leftCell, rightCell);
             NativeErrors.checkNoError("mlx_stream_equal");
             return result;
         })));
@@ -68,7 +68,7 @@ public final class NativeStreamOps {
                 stream.use(streamCell -> {
                     NativeErrors.clear();
                     int status = (int) NativeSymbols.invoke(
-                            NativeRuntime.symbols().streamGetDevice, out, streamCell);
+                            NativeRuntime.symbols().STREAM_GET_DEVICE, out, streamCell);
                     NativeErrors.checkStatus("mlx_stream_get_device", status);
                     return null;
                 }));
@@ -80,7 +80,7 @@ public final class NativeStreamOps {
                 MemorySegment out = temporary.allocate(ValueLayout.JAVA_INT);
                 NativeErrors.clear();
                 int status = (int) NativeSymbols.invoke(
-                        NativeRuntime.symbols().streamGetIndex, out, streamCell);
+                        NativeRuntime.symbols().STREAM_GET_INDEX, out, streamCell);
                 NativeErrors.checkStatus("mlx_stream_get_index", status);
                 return out.get(ValueLayout.JAVA_INT, 0);
             }
@@ -89,7 +89,7 @@ public final class NativeStreamOps {
 
     public static int release(MemorySegment stream) {
         NativeErrors.clear();
-        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().streamFree, stream);
+        int status = (int) NativeSymbols.invoke(NativeRuntime.symbols().STREAM_FREE, stream);
         NativeErrors.checkStatus("mlx_stream_free", status);
         return status;
     }
