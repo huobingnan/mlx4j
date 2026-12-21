@@ -1,8 +1,10 @@
 package stone.mlx4j.core;
 
 import stone.mlx4j.core.internal.NativeArrayOps;
+import stone.mlx4j.core.internal.NativeFastOps;
 import stone.mlx4j.core.internal.NativeHandle;
 import stone.mlx4j.core.internal.NativeIOOps;
+import stone.mlx4j.core.internal.NativeRandomOps;
 import stone.mlx4j.core.internal.NativeRegistry;
 import stone.mlx4j.core.internal.NativeShapes;
 
@@ -164,6 +166,68 @@ public final class MlxSession implements AutoCloseable {
     public void synchronize() {
         ensureOpen();
         state.stream.synchronize();
+    }
+
+    // ------------------------------------------------------------------
+    // Generation based release
+    // ------------------------------------------------------------------
+
+    /**
+     * Returns a token that identifies the native handles this session has
+     * created so far.
+     *
+     * <p>A session owns every value it creates until it is closed, which is
+     * the right default for a short computation but not for a decoding loop:
+     * each generated token creates hundreds of intermediate arrays, and
+     * keeping them all alive exhausts memory on a small machine. Take a mark
+     * before the step and release it afterwards with {@link #releaseTo(int)}
+     * to drop the step's temporaries while long-lived values (a key-value
+     * cache, the model weights) stay alive.</p>
+     *
+     * <p>Handles released this way behave like closed values: using the
+     * corresponding {@link MlxArray} afterwards fails with
+     * {@link IllegalStateException}.</p>
+     *
+     * @return a token for {@link #releaseTo(int)}
+     * @throws IllegalStateException if the session is closed
+     */
+    public int mark() {
+        ensureOpen();
+        return state.registry.mark();
+    }
+
+    /**
+     * Releases every native handle this session created at or after
+     * {@code mark}, in reverse creation order, and forgets them.
+     *
+     * <p>The session stays open, so it can be used for the next step. Values
+     * created before {@code mark} are untouched. Releasing a handle twice is
+     * harmless: the second call finds nothing to release.</p>
+     *
+     * @param mark a token obtained from {@link #mark()}
+     * @throws IllegalStateException if the session is closed
+     * @throws IllegalArgumentException if the token is out of range
+     */
+    public void releaseTo(int mark) {
+        ensureOpen();
+        state.registry.releaseFrom(mark);
+    }
+
+    /**
+     * Returns the number of native handles this session currently tracks.
+     *
+     * <p>The count is a cheap proxy for the live set of native values: it
+     * grows with every value the session creates and drops again when values
+     * are released with {@link #releaseTo(int)} or closed individually. It is
+     * useful to assert that a decoding loop does not accumulate
+     * intermediates.</p>
+     *
+     * @return the number of tracked handles
+ * @throws IllegalStateException if the session is closed
+     */
+    public int trackedHandles() {
+        ensureOpen();
+        return state.registry.size();
     }
 
     // ------------------------------------------------------------------
@@ -486,6 +550,90 @@ public final class MlxSession implements AutoCloseable {
         Objects.requireNonNull(dtype, "dtype");
         ensureOpen();
         return adopt(NativeArrayOps.linspace(dtype, start, stop, count, state.stream.handle()));
+    }
+
+    /**
+     * Quantizes weights with C {@code mlx_quantize}.
+     *
+     * <p>The result is a vector of three arrays: the packed weights, the
+     * per-group scales and the per-group biases. The packed weights are the
+     * input of {@link MlxArray#quantizedMatmul}, so a weight can stay in 4
+     * bit for the whole life of a model.</p>
+     *
+     * @param weights the weights to quantize
+     * @param groupSize the number of weights per group
+     * @param bits the number of bits per weight
+     * @param mode the quantization mode, {@code "affine"} or
+     *     {@code "mxfp4"}
+     * @return a vector with the packed weights, the scales and the biases
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArrayVector quantize(MlxArray weights, int groupSize, int bits, String mode) {
+        Objects.requireNonNull(weights, "weights");
+        Objects.requireNonNull(mode, "mode");
+        ensureOpen();
+        NativeHandle handle = NativeFastOps.quantize(weights.handle(), MlxOptionalInt.of(groupSize),
+                MlxOptionalInt.of(bits), mode, state.stream.handle());
+        return new MlxArrayVector(this, registerHandle(handle));
+    }
+
+    /**
+     * Creates a random key from a 64 bit seed with C
+     * {@code mlx_random_key}.
+     *
+     * <p>A key is the state of MLX's random generator. Keeping it lets a
+     * sampler produce the same tokens for the same seed.</p>
+     *
+     * @param seed the seed
+     * @return a new key owned by this session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/random.html">MLX C 0.4.1: Random</a>
+     */
+    public MlxArray randomKey(long seed) {
+        ensureOpen();
+        return adopt(NativeRandomOps.key(seed));
+    }
+
+    /**
+     * Splits a random key into two independent keys with C
+     * {@code mlx_random_split}.
+     *
+     * <p>The pair is returned together because a split always produces two
+     * keys; the first continues the stream and the second starts an
+     * independent one.</p>
+     *
+     * @param key the key to split
+     * @return the two new keys, owned by this session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/random.html">MLX C 0.4.1: Random</a>
+     */
+    public MlxRandomKeys randomSplit(MlxArray key) {
+        Objects.requireNonNull(key, "key");
+        ensureOpen();
+        NativeHandle[] handles = NativeRandomOps.split(key.handle(), state.stream.handle());
+        MlxArray first = adopt(handles[0]);
+        MlxArray second = adopt(handles[1]);
+        return new MlxRandomKeys(first, second);
+    }
+
+    /**
+     * Concatenates the arrays of a vector along one axis with C
+     * {@code mlx_concatenate_axis}.
+     *
+     * @param arrays the arrays to concatenate; all of them must have the same
+     *     shape except along the concatenation axis
+     * @param axis the axis to concatenate along
+     * @return a new array owned by this session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray concatenateNoAxis(MlxArrayVector arrays) {
+        Objects.requireNonNull(arrays, "arrays");
+        ensureOpen();
+        return adopt(NativeArrayOps.concatenate(arrays.handle(), state.stream.handle()));
+    }
+
+    public MlxArray concatenate(MlxArrayVector arrays, int axis) {
+        Objects.requireNonNull(arrays, "arrays");
+        ensureOpen();
+        return adopt(NativeArrayOps.concatenateAxis(arrays.handle(), axis, state.stream.handle()));
     }
 
     // ------------------------------------------------------------------

@@ -72,6 +72,31 @@ final class NativeSymbols {
     final MethodHandle ARANGE;
     final MethodHandle LINSPACE;
 
+    final MethodHandle SIGMOID;
+    final MethodHandle EXP;
+    final MethodHandle RSQRT;
+    final MethodHandle SUBTRACT;
+    final MethodHandle DIVIDE;
+    final MethodHandle MAXIMUM;
+    final MethodHandle POWER;
+    final MethodHandle LOGSUMEXP_AXIS;
+    final MethodHandle ARGMAX_AXIS;
+    final MethodHandle TAKE_ALONG_AXIS;
+    final MethodHandle CONCATENATE_AXIS;
+    final MethodHandle CONCATENATE;
+    final MethodHandle BROADCAST_TO;
+    final MethodHandle REPEAT_AXIS;
+    final MethodHandle ASTYPE;
+    final MethodHandle FAST_RMS_NORM;
+    final MethodHandle FAST_ROPE;
+    final MethodHandle FAST_SCALED_DOT_PRODUCT_ATTENTION;
+    final MethodHandle QUANTIZED_MATMUL;
+    final MethodHandle DEQUANTIZE;
+    final MethodHandle QUANTIZE;
+    final MethodHandle RANDOM_KEY;
+    final MethodHandle RANDOM_SPLIT;
+    final MethodHandle RANDOM_CATEGORICAL;
+
     final MethodHandle DEVICE_NEW_TYPE;
     final MethodHandle DEVICE_FREE;
     final MethodHandle DEVICE_GET_INDEX;
@@ -267,6 +292,74 @@ final class NativeSymbols {
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
                         ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_INT,
                         ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+
+        SIGMOID = unaryLookup(lookup, "mlx_sigmoid");
+        EXP = unaryLookup(lookup, "mlx_exp");
+        RSQRT = unaryLookup(lookup, "mlx_rsqrt");
+        SUBTRACT = binaryLookup(lookup, "mlx_subtract");
+        DIVIDE = binaryLookup(lookup, "mlx_divide");
+        MAXIMUM = binaryLookup(lookup, "mlx_maximum");
+        POWER = binaryLookup(lookup, "mlx_power");
+        LOGSUMEXP_AXIS = link(lookup, "mlx_logsumexp_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_BOOLEAN, FfmLayouts.HANDLE));
+        ARGMAX_AXIS = link(lookup, "mlx_argmax_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_BOOLEAN, FfmLayouts.HANDLE));
+        TAKE_ALONG_AXIS = link(lookup, "mlx_take_along_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        CONCATENATE_AXIS = link(lookup, "mlx_concatenate_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        FfmLayouts.HANDLE, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        CONCATENATE = link(lookup, "mlx_concatenate",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE));
+        BROADCAST_TO = link(lookup, "mlx_broadcast_to",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, FfmLayouts.HANDLE));
+        REPEAT_AXIS = link(lookup, "mlx_repeat_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        ASTYPE = link(lookup, "mlx_astype",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        FAST_RMS_NORM = link(lookup, "mlx_fast_rms_norm",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, ValueLayout.JAVA_FLOAT, FfmLayouts.HANDLE));
+        FAST_ROPE = link(lookup, "mlx_fast_rope",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, ValueLayout.JAVA_BOOLEAN, FfmLayouts.OPTIONAL_FLOAT,
+                        ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_INT, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE));
+        FAST_SCALED_DOT_PRODUCT_ATTENTION = link(lookup,
+                "mlx_fast_scaled_dot_product_attention",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE, ValueLayout.JAVA_FLOAT,
+                        ValueLayout.ADDRESS, FfmLayouts.HANDLE, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE));
+        QUANTIZED_MATMUL = link(lookup, "mlx_quantized_matmul",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_BOOLEAN, FfmLayouts.OPTIONAL_INT, FfmLayouts.OPTIONAL_INT,
+                        ValueLayout.ADDRESS, FfmLayouts.HANDLE));
+        DEQUANTIZE = link(lookup, "mlx_dequantize",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE, FfmLayouts.OPTIONAL_INT,
+                        FfmLayouts.OPTIONAL_INT, ValueLayout.ADDRESS, FfmLayouts.OPTIONAL_DTYPE,
+                        FfmLayouts.HANDLE));
+        QUANTIZE = link(lookup, "mlx_quantize",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.OPTIONAL_INT, FfmLayouts.OPTIONAL_INT, ValueLayout.ADDRESS,
+                        FfmLayouts.HANDLE));
+        RANDOM_KEY = link(lookup, "mlx_random_key",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+        RANDOM_SPLIT = link(lookup, "mlx_random_split",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE));
+        RANDOM_CATEGORICAL = link(lookup, "mlx_random_categorical",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, FfmLayouts.HANDLE, FfmLayouts.HANDLE));
 
         DEVICE_NEW_TYPE = link(lookup, "mlx_device_new_type",
                 FunctionDescriptor.of(FfmLayouts.HANDLE, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
@@ -540,6 +633,11 @@ final class NativeSymbols {
     private static MethodHandle binaryLookup(SymbolLookup lookup, String name) {
         return link(lookup, name, FunctionDescriptor.of(ValueLayout.JAVA_INT,
                 ValueLayout.ADDRESS, FfmLayouts.HANDLE, FfmLayouts.HANDLE, FfmLayouts.HANDLE));
+    }
+
+    private static MethodHandle unaryLookup(SymbolLookup lookup, String name) {
+        return link(lookup, name, FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                ValueLayout.ADDRESS, FfmLayouts.HANDLE, FfmLayouts.HANDLE));
     }
 
     private static MethodHandle link(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {

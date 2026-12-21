@@ -97,6 +97,20 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_sum_axis` | `MlxArray.sum(axis, keepDims)` |
 | `mlx_softmax` | `MlxArray.softmax()`，全部轴 |
 | `mlx_softmax_axis` | `MlxArray.softmax(axis)` |
+| `mlx_sigmoid` / `mlx_exp` / `mlx_rsqrt` | `MlxArray.sigmoid()` / `exp()` / `rsqrt()` |
+| `mlx_subtract` / `mlx_divide` / `mlx_maximum` / `mlx_power` | `MlxArray.subtract` / `divide` / `maximum` / `power` |
+| `mlx_logsumexp_axis` | `MlxArray.logsumexp(axis, keepDims)` |
+| `mlx_argmax_axis` | `MlxArray.argmax(axis, keepDims)`（结果是 UINT32） |
+| `mlx_take_along_axis` | `MlxArray.takeAlongAxis(indices, axis)`（embedding 查表） |
+| `mlx_broadcast_to` / `mlx_repeat_axis` / `mlx_astype` | `MlxArray.broadcastTo(shape)` / `repeat(repeats, axis)` / `astype(dtype)` |
+| `mlx_concatenate_axis` / `mlx_concatenate` | `MlxSession.concatenate(vector, axis)` / `concatenateNoAxis(vector)` |
+| `mlx_fast_rms_norm` | `MlxArray.rmsNorm(weight, eps)`（weight 可为 null） |
+| `mlx_fast_rope` | `MlxArray.rope(dims, traditional, base, scale, offset)` |
+| `mlx_fast_scaled_dot_product_attention` | `MlxArray.scaledDotProductAttention(keys, values, scale, maskMode, mask)` |
+| `mlx_quantize` | `MlxSession.quantize(weights, groupSize, bits, mode)` → 打包权重、scales、biases |
+| `mlx_quantized_matmul` | `MlxArray.quantizedMatmul(weights, scales, biases, transpose, groupSize, bits, mode)` |
+| `mlx_dequantize` | `MlxArray.dequantize(scales, biases, groupSize, bits, mode, dtype)` |
+| `mlx_random_key` / `mlx_random_split` / `mlx_random_categorical` | `MlxSession.randomKey(seed)` / `randomSplit(key)` / `MlxArray.randomCategorical(axis, key)` |
 | `mlx_zeros` / `mlx_ones` | `MlxSession.zeros(...)` / `ones(...)` |
 | `mlx_full` | `MlxSession.full(shape, value)` |
 | `mlx_arange` / `mlx_linspace` | `MlxSession.arange(...)` / `linspace(...)` |
@@ -104,7 +118,7 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_load_safetensors` | `MlxSession.loadSafetensors` 返回 `MlxSafetensors` |
 | `mlx_save_safetensors` | `MlxSession.saveSafetensors` |
 
-当前共绑定 161 个 `mlx_*` 符号，全部在固定的 `libmlxc.dylib` 中导出；公共头文件共 575 个
+当前共绑定 185 个 `mlx_*` 符号，全部在固定的 `libmlxc.dylib` 中导出；公共头文件共 575 个
 `mlx_*` 声明。
 
 ### 明确不绑定的入口（deferred）
@@ -160,6 +174,27 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 C API 的包装值，无法回收这些调度资源。因此 M1 使用
 `mlx_get_default_stream`，避免把一个看似普通、实际每次泄漏调度条目的入口作为
 稳定 API 暴露。
+
+## M2.6 代际释放与 M2-LLM 子集的附加规则
+
+14. **代际释放。** `MlxSession.mark()` 返回当前登记序号，`MlxSession.releaseTo(mark)`
+    逆序释放此后创建的全部句柄并把它们从登记表移除；session 本身保持可用，标记之前的
+    句柄不受影响。`MlxSession.trackedHandles()` 给出存活句柄数。已经被释放的句柄，
+    其 `MlxArray` 包装器表现为已关闭（`NativeHandle.use()` 抛 `IllegalStateException`），
+    重复释放同一个标记没有副作用。
+15. **按值传递的 C 结构必须用结构布局声明。** `mlx_vector_array`、`mlx_map_*`、
+    `mlx_optional_*` 都是 `{void* ctx;}` 或带填充的按值结构。FFM 里这些参数要用
+    `FfmLayouts.HANDLE` / `FfmLayouts.OPTIONAL_*` 声明，调用时传对应布局的
+    `MemorySegment`；**用 `ValueLayout.ADDRESS` 传会把结构当成裸指针**，MLX 侧读到
+    垃圾向量并抛 `std::length_error("vector")`（错误消息只有 "vector" 一个词）。
+    `mlx_optional_int` 等可选类型同理：按值编解码的往返已在 M1 验证。
+16. **空句柄参数。** C API 用空 `ctx` 表示"没有这个数组"（如 attention 的 mask、
+    量化矩阵乘的 biases）。这类参数要传一个**清零的 8 字节句柄单元**，
+    不能传 `MemorySegment.NULL`（长度为 0 的段会让 FFM 读越界）。
+17. **融合核的约定要实测。** `mlx_fast_rope` 读取输入的最后两维作为
+    `(序列长度, 头维度)`，非 traditional 布局旋转每头的前 `dims` 个元素
+    （前半与后半配对），频率为 `base^(-2p/dims)`；`dims` 取 `head_dim` 时与
+    HuggingFace 的实现一致。`mlx_fast_rms_norm` 的 weight 可为 null（单位权重）。
 
 ## M1 容器与补全层的附加规则
 

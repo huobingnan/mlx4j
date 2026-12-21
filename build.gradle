@@ -120,4 +120,20 @@ project(':mlx4j-example') {
         mainClass = 'stone.mlx4j.example.ContainersDemo'
         jvmArgs '--enable-native-access=ALL-UNNAMED'
     }
+
+    tasks.register('runGenerationScopeDemo', JavaExec) {
+        group = 'application'
+        description = 'Runs the M2.6 generation-scope demo (mark and releaseTo).'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'stone.mlx4j.example.GenerationScopeDemo'
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+    }
+
+    tasks.register('runLlmOpsDemo', JavaExec) {
+        group = 'application'
+        description = 'Runs the M2-LLM operation demo (element-wise, fused kernels, 4 bit weights).'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'stone.mlx4j.example.LlmOpsDemo'
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+    }
 }

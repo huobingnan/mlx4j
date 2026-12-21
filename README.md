@@ -4,10 +4,12 @@
 直接调用官方 MLX C API；`mlx4j-llm` 留给推理管线，`mlx4j-example` 提供可运行的
 运行检测和 API 演示。
 
-当前完成了 **M0 基础框架**与 **M1 容器与补全层**：锁定 C API 版本，建立原生库加载、
+当前完成了 **M0 基础框架**、**M1 容器与补全层**、**M1.5 会话门面重构**、
+**M2.6 代际释放**和 **M2-LLM 操作子集**：锁定 C API 版本，建立原生库加载、
 错误处理和资源生命周期；补齐 Array/Device/Stream/String 的剩余入口、全部 Vectors、
 公开 Maps、Optionals 值类型和 Memory 统计/限制，并在此基础上提供 NPY 单数组和
-safetensors 文件 IO。
+safetensors 文件 IO；随后加入推理链路的原生操作子集（融合核、4 bit 量化、采样）
+和按代释放的会话作用域。
 
 Java 侧的入口是 **`MlxSession`**：它同时是执行上下文（设备 + 该设备的默认流）和
 生命周期作用域（登记它创建的全部原生对象）。数组操作不再接收 `MlxStream` 参数，
@@ -88,6 +90,8 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 "$GRADLE" :mlx4j-example:runBasicDemo
 "$GRADLE" :mlx4j-example:runArrayCompletionDemo
 "$GRADLE" :mlx4j-example:runContainersDemo
+"$GRADLE" :mlx4j-example:runGenerationScopeDemo
+"$GRADLE" :mlx4j-example:runLlmOpsDemo
 ```
 
 默认使用 jar 内的资源包；也可用 `MLX4J_NATIVE_DIR` 或
@@ -106,6 +110,12 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
   操作（含单值/批量替换与清空、元素独立于容器存活、越界错误）、两个公开 map 的
   put/find/entries/copyFrom 与所有权、三个 optional 值类型，以及 `MlxMemory` 的
   统计、clear/reset 和三个返回旧值的 setter（示例结束前恢复原值）。
+- `runGenerationScopeDemo` 执行 `GenerationScopeDemo`（M2.6 代际释放）：同一个合成解码步
+  跑两遍，一遍不做释放（每步多 73 个存活句柄），一遍用 `mark()`/`releaseTo()`
+  释放每步中间结果（200 步后存活句柄仍是 2 个）。
+- `runLlmOpsDemo` 执行 `LlmOpsDemo`（M2-LLM 操作子集）：逐元素算术与归约、
+  embedding 查表、形状操作、`rms_norm`/`rope`/`scaled_dot_product_attention` 三个融合核、
+  4 bit 量化与反量化往返，以及可复现的采样。
 
 ## 在应用中使用
 
@@ -175,6 +185,10 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
   `close()` 先同步该 session 的流，再按创建的逆序释放全部对象，最后释放 session
   自己的流和设备。值不能活过它的 session；单个值也可以提前 `close()`，重复关闭无害。
   session 本身注册了 `Cleaner`，忘记关闭时兜底释放。
+- **代际释放。** 逐 token 生成时，中间结果不能活到会话结束：
+  `mark()` 记下当前登记位置，`releaseTo(mark)` 逆序释放此后创建的全部句柄，
+  session 保持可用。KV cache、权重这类跨步存活的值在 `mark()` 之前创建，因此不受影响。
+  `trackedHandles()` 给出当前存活句柄数，便于断言解码循环没有累积。
 - **跨设备组合会被拒绝。** CPU 数组与 GPU 数组（或同一 kind 但不同 index 的设备）
   做二元运算时抛 `IllegalArgumentException`，在任何原生调用之前。同一设备但不同
   session 的数组可以组合，按接收者的 session 执行，结果归接收者的 session。
@@ -239,12 +253,16 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 - `add`、`multiply`、`matmul`、`reshape`、`transpose`、`sum`/`sum(axis)`、
   `softmax`/`softmax(axis)`
 - `zeros`、`ones`、`full`、`arange`、`linspace`：创建型 op
+- **M2-LLM 操作子集**：`sigmoid`、`exp`、`rsqrt`、`subtract`、`divide`、`maximum`、`power`、
+  `logsumexp(axis)`、`argmax(axis)`、`takeAlongAxis`、`broadcastTo`、`repeat`、`astype`、
+  `concatenate`、`fast_rms_norm`、`fast_rope`、`fast_scaled_dot_product_attention`、
+  `quantized_matmul`、`dequantize`、`quantize`、`randomKey`、`randomSplit`、`randomCategorical`
 - `MlxSession.load` / `save`：NPY 单数组
 - `MlxSession.loadSafetensors` / `saveSafetensors`：safetensors 数组与字符串 metadata
 
 尚未包含：其余 ops、随机数、自定义 IO reader/writer、FFT、线性代数、闭包、变换/编译、
 快速自定义算子、Metal、序列化和分布式。完整列表是后续 M2/M3 工作，不能把本切片当作
-完整 binding。当前绑定 161 个 `mlx_*` 符号（公共头文件共 575 个声明）。
+完整 binding。当前绑定 185 个 `mlx_*` 符号（公共头文件共 575 个声明）。
 
 ## 目录
 

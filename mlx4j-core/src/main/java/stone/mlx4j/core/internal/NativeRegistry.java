@@ -69,6 +69,21 @@ public final class NativeRegistry {
     }
 
     /**
+     * Returns a token that identifies the handles tracked so far.
+     *
+     * <p>The token is the number of tracked handles at the time of the call.
+     * Handles created afterwards can be released on their own with
+     * {@link #releaseFrom(int)}, which keeps long-lived values (such as a
+     * key-value cache) alive while the temporaries of one step are released.
+     * </p>
+     *
+     * @return a token for {@link #releaseFrom(int)}
+     */
+    public synchronized int mark() {
+        return handles.size();
+    }
+
+    /**
      * Closes the scope and releases every tracked handle in reverse creation
      * order.
      *
@@ -77,7 +92,29 @@ public final class NativeRegistry {
      * suppressed exceptions.</p>
      */
     public void releaseAll() {
-        List<NativeHandle> ordered = drain();
+        release(drain());
+    }
+
+    /**
+     * Releases the handles created at or after {@code mark}, in reverse
+     * creation order, and forgets them.
+     *
+     * <p>Unlike {@link #releaseAll()} this does not close the scope: the
+     * handles tracked before {@code mark} stay alive, so a scope can be
+     * reused for the next step.</p>
+     *
+     * <p>All handles released even when one of them fails. The first failure
+     * is thrown and the remaining failures are attached to it as suppressed
+     * exceptions.</p>
+     *
+     * @param mark a token obtained from {@link #mark()}
+     * @throws IllegalArgumentException if the token is out of range
+     */
+    public void releaseFrom(int mark) {
+        release(drainFrom(mark));
+    }
+
+    private void release(List<NativeHandle> ordered) {
         Throwable failure = null;
         for (int index = ordered.size() - 1; index >= 0; index--) {
             try {
@@ -93,6 +130,26 @@ public final class NativeRegistry {
         if (failure != null) {
             throw rethrow(failure);
         }
+    }
+
+    /**
+     * Removes the handles created at or after {@code mark} from the scope and
+     * returns them in creation order.
+     */
+    private synchronized List<NativeHandle> drainFrom(int mark) {
+        if (mark < 0 || mark > handles.size()) {
+            throw new IllegalArgumentException(
+                    "mark out of range: " + mark + " (tracked handles: " + handles.size() + ")");
+        }
+        if (mark == handles.size()) {
+            return new ArrayList<>();
+        }
+        List<NativeHandle> ordered = new ArrayList<>(handles);
+        List<NativeHandle> tail = new ArrayList<>(ordered.subList(mark, ordered.size()));
+        for (NativeHandle handle : tail) {
+            handles.remove(handle);
+        }
+        return tail;
     }
 
     /**

@@ -1,7 +1,9 @@
 package stone.mlx4j.core;
 
 import stone.mlx4j.core.internal.NativeArrayOps;
+import stone.mlx4j.core.internal.NativeFastOps;
 import stone.mlx4j.core.internal.NativeHandle;
+import stone.mlx4j.core.internal.NativeRandomOps;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
@@ -503,6 +505,312 @@ public final class MlxArray implements AutoCloseable {
      */
     public MlxArray softmax(int axis) {
         return session.adopt(NativeArrayOps.softmaxAxis(handle, axis, false, session.streamHandle()));
+    }
+
+    /**
+     * Applies the logistic function element-wise with C {@code mlx_sigmoid}.
+     *
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray sigmoid() {
+        return session.adopt(NativeArrayOps.sigmoid(handle, session.streamHandle()));
+    }
+
+    /**
+     * Raises every element to the base {@code e} with C {@code mlx_exp}.
+     *
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray exp() {
+        return session.adopt(NativeArrayOps.exp(handle, session.streamHandle()));
+    }
+
+    /**
+     * Takes the reciprocal square root element-wise with C {@code mlx_rsqrt}.
+     *
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray rsqrt() {
+        return session.adopt(NativeArrayOps.rsqrt(handle, session.streamHandle()));
+    }
+
+    /**
+     * Subtracts another array element-wise with C {@code mlx_subtract},
+     * including MLX broadcasting.
+     *
+     * @param other the right-hand operand
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray subtract(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.subtract(handle, other.handle, session.streamHandle()));
+    }
+
+    /**
+     * Divides element-wise with C {@code mlx_divide}, including MLX
+     * broadcasting.
+     *
+     * @param other the divisor
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray divide(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.divide(handle, other.handle, session.streamHandle()));
+    }
+
+    /**
+     * Takes the element-wise maximum with C {@code mlx_maximum}.
+     *
+     * @param other the right-hand operand
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray maximum(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.maximum(handle, other.handle, session.streamHandle()));
+    }
+
+    /**
+     * Raises this array to the power of another with C {@code mlx_power}.
+     *
+     * @param other the exponent
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray power(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.power(handle, other.handle, session.streamHandle()));
+    }
+
+    /**
+     * Computes the log-sum-exp over one axis with C
+     * {@code mlx_logsumexp_axis}. It is numerically stable where a plain
+     * {@code log(sum(exp(x)))} would overflow.
+     *
+     * @param axis the axis to reduce
+     * @param keepDims whether to retain the reduced axis with extent one
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray logsumexp(int axis, boolean keepDims) {
+        return session.adopt(
+                NativeArrayOps.logsumexpAxis(handle, axis, keepDims, session.streamHandle()));
+    }
+
+    /**
+     * Returns the index of the maximum along one axis with C
+     * {@code mlx_argmax_axis}.
+     *
+     * @param axis the axis to reduce
+     * @param keepDims whether to retain the reduced axis with extent one
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray argmax(int axis, boolean keepDims) {
+        return session.adopt(NativeArrayOps.argmaxAxis(handle, axis, keepDims, session.streamHandle()));
+    }
+
+    /**
+     * Selects values along one axis with C {@code mlx_take_along_axis}. This
+     * is the lookup an embedding table uses: given a table of rows and a
+     * vector of row indices, it returns those rows.
+     *
+     * @param indices the indices to take, broadcast against this array
+     * @param axis the axis the indices apply to
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray takeAlongAxis(MlxArray indices, int axis) {
+        session.requireCompatible(indices);
+        return session.adopt(
+                NativeArrayOps.takeAlongAxis(handle, indices.handle, axis, session.streamHandle()));
+    }
+
+    /**
+     * Broadcasts the array to a new shape with C {@code mlx_broadcast_to}.
+     *
+     * @param shape the target shape
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray broadcastTo(int... shape) {
+        Objects.requireNonNull(shape, "shape");
+        return session.adopt(NativeArrayOps.broadcastTo(handle, shape, session.streamHandle()));
+    }
+
+    /**
+     * Repeats the array along one axis with C {@code mlx_repeat_axis}.
+     *
+     * @param repeats the number of repetitions
+     * @param axis the axis to repeat
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray repeat(int repeats, int axis) {
+        return session.adopt(NativeArrayOps.repeatAxis(handle, repeats, axis, session.streamHandle()));
+    }
+
+    /**
+     * Converts the array to another element type with C {@code mlx_astype}.
+     *
+     * @param dtype the target element type
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray astype(DType dtype) {
+        Objects.requireNonNull(dtype, "dtype");
+        return session.adopt(NativeArrayOps.astype(handle, dtype, session.streamHandle()));
+    }
+
+    /**
+     * Normalizes with the fused root-mean-square kernel
+     * {@code mlx_fast_rms_norm}.
+     *
+     * @param weight the per-channel weight, or null for a unit weight
+     * @param eps the epsilon added to the mean square before the root
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/fast.html">MLX C 0.4.1: Fast</a>
+     */
+    public MlxArray rmsNorm(MlxArray weight, float eps) {
+        if (weight != null) {
+            session.requireCompatible(weight);
+        }
+        return session.adopt(
+                NativeFastOps.rmsNorm(handle, weight == null ? null : weight.handle, eps,
+                        session.streamHandle()));
+    }
+
+    /**
+     * Applies rotary position embeddings with the fused kernel
+     * {@code mlx_fast_rope}. MLX computes the rotation frequencies when they
+     * are not supplied.
+     *
+     * @param dims the number of dimensions to rotate
+     * @param traditional whether to use the traditional interleaved layout
+     * @param base the base of the frequency progression
+     * @param scale the scaling applied to the positions
+     * @param offset the position of the first element
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/fast.html">MLX C 0.4.1: Fast</a>
+     */
+    public MlxArray rope(int dims, boolean traditional, float base, float scale, int offset) {
+        return session.adopt(NativeFastOps.rope(handle, dims, traditional,
+                MlxOptionalFloat.of(base), scale, offset, null, session.streamHandle()));
+    }
+
+    /**
+     * Computes attention with the fused kernel
+     * {@code mlx_fast_scaled_dot_product_attention}.
+     *
+     * @param keys the keys, shaped {@code (..., S, D)}
+     * @param values the values, shaped {@code (..., S, D)}
+     * @param scale the scaling applied to the query-key product
+     * @param maskMode {@code "causal"} for a causal mask, {@code "array"} to
+     *     use the mask array, or an empty string for no mask
+     * @param mask the mask array, used only with the {@code "array"} mode
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/fast.html">MLX C 0.4.1: Fast</a>
+     */
+    public MlxArray scaledDotProductAttention(
+            MlxArray keys, MlxArray values, float scale, String maskMode, MlxArray mask) {
+        session.requireCompatible(keys);
+        session.requireCompatible(values);
+        if (mask != null) {
+            session.requireCompatible(mask);
+        }
+        Objects.requireNonNull(maskMode, "maskMode");
+        return session.adopt(NativeFastOps.scaledDotProductAttention(handle, keys.handle,
+                values.handle, scale, maskMode, mask == null ? null : mask.handle,
+                session.streamHandle()));
+    }
+
+    /**
+     * Multiplies with weights that stay packed in 4 bit with C
+     * {@code mlx_quantized_matmul}.
+     *
+     * @param weights the packed weights
+     * @param scales the per-group scales
+     * @param biases the per-group biases, or null when the quantization has
+     *     no biases
+     * @param transpose whether the packed weights are stored transposed
+     * @param groupSize the number of weights per group
+     * @param bits the number of bits per weight
+     * @param mode the quantization mode, {@code "affine"} or
+     *     {@code "mxfp4"}
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray quantizedMatmul(
+            MlxArray weights, MlxArray scales, MlxArray biases, boolean transpose, int groupSize,
+            int bits, String mode) {
+        session.requireCompatible(weights);
+        session.requireCompatible(scales);
+        if (biases != null) {
+            session.requireCompatible(biases);
+        }
+        Objects.requireNonNull(mode, "mode");
+        return session.adopt(NativeFastOps.quantizedMatmul(handle, weights.handle, scales.handle,
+                biases == null ? null : biases.handle, transpose, MlxOptionalInt.of(groupSize),
+                MlxOptionalInt.of(bits), mode, session.streamHandle()));
+    }
+
+    /**
+     * Expands weights that are packed in 4 bit with C
+     * {@code mlx_dequantize}.
+     *
+     * @param scales the per-group scales
+     * @param biases the per-group biases, or null when the quantization has
+     *     no biases
+     * @param groupSize the number of weights per group
+     * @param bits the number of bits per weight
+     * @param mode the quantization mode, {@code "affine"} or
+     *     {@code "mxfp4"}
+     * @param dtype the element type of the result, or null for the MLX default
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray dequantize(
+            MlxArray scales, MlxArray biases, int groupSize, int bits, String mode, DType dtype) {
+        session.requireCompatible(scales);
+        if (biases != null) {
+            session.requireCompatible(biases);
+        }
+        Objects.requireNonNull(mode, "mode");
+        return session.adopt(NativeFastOps.dequantize(handle, scales.handle,
+                biases == null ? null : biases.handle, MlxOptionalInt.of(groupSize),
+                MlxOptionalInt.of(bits), mode,
+                dtype == null ? MlxOptionalDType.empty() : MlxOptionalDType.of(dtype),
+                session.streamHandle()));
+    }
+
+    /**
+     * Samples indices from categorical distributions with C
+     * {@code mlx_random_categorical}.
+     *
+     * @param axis the axis the categories are distributed over
+     * @param key the random key, or null to use MLX's global generator
+     * @return a new lazy array owned by this array's session
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/random.html">MLX C 0.4.1: Random</a>
+     */
+    public MlxArray randomCategorical(int axis, MlxArray key) {
+        if (key != null) {
+            session.requireCompatible(key);
+        }
+        return session.adopt(NativeRandomOps.categorical(handle, axis,
+                key == null ? null : key.handle, session.streamHandle()));
     }
 
     /**

@@ -43,20 +43,6 @@ class MlxSessionNativeTest {
     }
 
     @Test
-    void usingAClosedSessionFailsBeforeAnyNativeCall() {
-        MlxSession session = MlxSession.cpu();
-        MlxArray array = session.floats(new int[] {2}, new float[] {1, 2});
-        session.close();
-
-        assertThrows(IllegalStateException.class, () -> session.floats(new int[] {1}, new float[] {1}));
-        assertThrows(IllegalStateException.class, () -> session.scalar(1));
-        assertThrows(IllegalStateException.class, () -> session.zeros(2));
-        assertThrows(IllegalStateException.class, session::synchronize);
-        assertThrows(IllegalStateException.class, () -> array.add(array));
-        assertThrows(IllegalStateException.class, array::shape);
-    }
-
-    @Test
     void combiningArraysFromDifferentDevicesIsRejected() {
         try (MlxSession cpu = MlxSession.cpu();
              MlxSession gpu = MlxSession.gpu()) {
@@ -163,6 +149,84 @@ class MlxSessionNativeTest {
         assertTrue(arrays.isClosed());
         assertTrue(values.isClosed());
         assertTrue(text.isClosed());
+    }
+
+    @Test
+    void releasingToAMarkDropsLaterValuesAndKeepsEarlierOnes() {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray kept = session.floats(new int[] {1}, new float[] {1});
+            int mark = session.mark();
+            MlxArray dropped = session.floats(new int[] {1}, new float[] {2});
+            MlxArray derived = dropped.multiply(kept);
+
+            assertFalse(dropped.isClosed());
+            session.releaseTo(mark);
+
+            assertFalse(kept.isClosed());
+            assertTrue(dropped.isClosed());
+            assertTrue(derived.isClosed());
+            assertThrows(IllegalStateException.class, () -> dropped.shape());
+            assertThrows(IllegalStateException.class, () -> derived.toFloatArray());
+            assertArrayEquals(new float[] {1}, kept.toFloatArray());
+        }
+    }
+
+    @Test
+    void releasingToAMarkKeepsTheLiveSetStableAcrossSteps() {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray kept = session.floats(new int[] {1}, new float[] {1});
+            int afterSetup = session.trackedHandles();
+
+            for (int step = 0; step < 200; step++) {
+                int mark = session.mark();
+                MlxArray value = session.floats(new int[] {2}, new float[] {step, step});
+                assertArrayEquals(new float[] {step, step}, value.multiply(kept).toFloatArray());
+                session.releaseTo(mark);
+            }
+
+            assertEquals(afterSetup, session.trackedHandles());
+            assertFalse(kept.isClosed());
+        }
+    }
+
+    @Test
+    void releasingToTheSameMarkTwiceIsHarmless() {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray kept = session.floats(new int[] {1}, new float[] {1});
+            int mark = session.mark();
+            session.floats(new int[] {1}, new float[] {2});
+            session.releaseTo(mark);
+            int after = session.trackedHandles();
+            session.releaseTo(mark);
+            assertEquals(after, session.trackedHandles());
+            assertFalse(kept.isClosed());
+        }
+    }
+
+    @Test
+    void releasingToAnOutOfRangeMarkIsRejected() {
+        try (MlxSession session = MlxSession.cpu()) {
+            session.floats(new int[] {1}, new float[] {1});
+            assertThrows(IllegalArgumentException.class, () -> session.releaseTo(-1));
+            assertThrows(IllegalArgumentException.class, () -> session.releaseTo(99));
+        }
+    }
+
+    @Test
+    void usingAClosedSessionFailsBeforeAnyNativeCall() {
+        MlxSession session = MlxSession.cpu();
+        MlxArray array = session.floats(new int[] {2}, new float[] {1, 2});
+        session.close();
+
+        assertThrows(IllegalStateException.class, session::mark);
+        assertThrows(IllegalStateException.class, () -> session.releaseTo(0));
+        assertThrows(IllegalStateException.class, session::trackedHandles);
+        assertThrows(IllegalStateException.class, () -> session.floats(new int[] {1}, new float[] {1}));
+        assertThrows(IllegalStateException.class, () -> session.scalar(1));
+        assertThrows(IllegalStateException.class, () -> session.zeros(2));
+        assertThrows(IllegalStateException.class, session::synchronize);
+        assertThrows(IllegalStateException.class, () -> array.add(array));
+        assertThrows(IllegalStateException.class, array::shape);
     }
 
     @Test

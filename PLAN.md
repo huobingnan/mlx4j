@@ -7,11 +7,37 @@
 ## 1. 目标
 
 - `mlx4j-core`：用 JDK FFM 直接绑定官方 MLX C API，提供稳定、无原生细节泄漏的 Java API。
-- Java 侧的入口是 `MlxSession`：设备 + 默认流的执行上下文，同时是登记全部原生对象的
-  生命周期作用域。数组 op 不接收 stream 参数。
-- `mlx4j-llm`：基于 core 的推理管线（后续）。
+- `mlx4j-tokenizer`：schema 驱动的分词器引擎，直接消费 HuggingFace `tokenizer.json`。
+- `mlx4j-llm`：基于 core 与 tokenizer 的**全流程 LLM 推理管线**（当前最高优先级）。
 - `mlx4j-tts` / `mlx4j-asr`：语音管线（后续，优先级低于 llm）。
 - 覆盖口径：官方文档列出的每个入口要么完成绑定并测试，要么在账本中记录 `deferred` 和原因。
+
+### 1.1 本轮的方向决策（2026-12-21 定）
+
+1. **优先跑通 LLM 全流程推理**，而不是先补齐全量 C API。
+2. **推理链路的工程质量优先**：高效、稳定、不 OOM、能及时优化。
+3. **分词器单独成模块**，按 `tokenizer.json` 的 schema 实现，支持多模型族。
+4. **训练与 nn 层暂缓**（MLX C API 只有自动微分原语，没有优化器/nn/loss，见 §5.2）。
+5. **首个（并长期沿用）目标模型**：`mlx-community/Qwen2.5-0.5B-Instruct-4bit`。
+
+### 1.2 为什么重排阶段顺序
+
+通往"能推理一个神经网络模型"真正需要的原生入口只有 **约 22 个**（M2-LLM 子集），
+而 M2 全量是 216 个、M3 是 19 个。按原顺序走完 M2+M3 才动手写管线，
+意味着约 **60% 的绑定工作与目标无关**，目标被推迟约两个提交。
+
+真实工作量分布（不是绑定）：
+
+| 部分 | 规模 | 说明 |
+| --- | ---: | --- |
+| 原生绑定（M2-LLM 子集） | ~250 行 | 参数化模板后每个 op ≈ 12 行 |
+| 分词器 | ~900 行 | schema 驱动，见 §4.3 |
+| 推理管线 | ~1,100 行 | config/权重映射/前向/KV cache/采样 |
+| 稳定性与可观测性 | ~250 行 | 内存护栏、上下文上限、指标 |
+| 代际释放（core） | ~80 行 | 解锁逐 token 生成 |
+
+> **PLAN.md 原来的漏洞**：第 1 节把 `mlx4j-llm` 写成"基于 core 的推理管线（后续）"，
+> 但从未给管线本身（分词器、配置、权重映射、前向）排预算。§4 是补齐这部分。
 
 ## 2. 版本与工程约束
 
@@ -20,6 +46,9 @@
 - Java 根包 `stone.mlx4j`，公开 API 在 `stone.mlx4j.core`，FFM 细节在 `stone.mlx4j.core.internal`。
 - 原生库以 gzip 资源随 jar 发布，运行时解压到 `java.io.tmpdir`；保留 `-Dmlx4j.native.dir`
   和 `MLX4J_NATIVE_DIR` 覆盖。
+- **零第三方运行时依赖**（分词器、JSON 解析都自己写）。
+- 分词器与推理管线放在**独立子工程**：`mlx4j-tokenizer`（不依赖 core）、
+  `mlx4j-llm`（依赖 core + tokenizer）。
 
 ## 3. 已完成（done）
 
@@ -46,124 +75,209 @@
 | Memory（M1） | `MlxMemory`：9 个统计/限制入口（setter 返回旧值） |
 | 示例与测试 | `mlx4j-example` RuntimeCheck/BasicOperationsDemo；19 单元 + 68 集成测试 |
 
-## 4. 未完成（planned / in-progress / deferred）
+## 4. 阶段安排（重排后）
 
-| 官方模块 | 入口数 | 当前状态 | 阶段 |
-| --- | ---: | --- | --- |
-| M1 暂缓入口 | Array 12、Device 3、Stream 4、String 1 | deferred（理由见 6.2） | — |
-| Operations 剩余 | 231 中 216 | planned | M2.1–M2.5 |
-| Random | 19 | planned | M3 |
-| Linalg | 19 | planned | M4 |
-| FFT | 14 | planned | M4 |
-| IO reader/writer + vtable | 8 + 8 | planned | M5 |
-| Closures | 37 | planned | M6 |
-| Transforms | 8 | planned | M6 |
-| Compile | 7 | planned | M6 |
-| Distributed Group / Ops | 5 / 8 | planned | M7 |
-| Fast / Metal / Export | 31 / 4 / 10 | planned | M8 |
-| transforms_impl.h | 2 | deferred（自动生成实现头，不进公开契约） | — |
+```
+M0 ─→ M1 ─→ M1.5 ─→ M2.6 ─→ M2-LLM ─→ M2.7 ─→ M2.8 ─→ M2.9 ─→ M2.10 ─→ M9 ─→ 剩余 M2/M3
+ done   done    done   代际释放   op 子集    分词器    推理管线  稳定性   下载脚本  覆盖审计  后置
+```
 
-## 5. 阶段安排
+| 阶段 | 内容 | 状态 | 依赖 |
+| --- | --- | --- | --- |
+| M0 | 基础框架：加载、错误、句柄、DType/Device/Stream/Array 基础 | done | — |
+| M1 | 容器与补全层：Array/Device/Stream/String 剩余入口、Vectors、公开 Maps、Optionals、Memory | done | M0 |
+| M1.5 | API 门面重构：引入 `MlxSession`，op 不再传 stream | done | M1 |
+| **M2.6** | **代际释放**：`MlxSession.mark()` / `releaseTo(mark)` / `trackedHandles()` | done | M1.5 |
+| **M2-LLM** | **推理必需的 op 子集（~22 个）** + 参数化模板 | in-progress | M2.6 |
+| **M2.7** | **`mlx4j-tokenizer` 模块**：schema 驱动分词器 | planned | M0 |
+| **M2.8** | **`mlx4j-llm` 推理管线**：config/权重映射/Qwen2 前向/KV cache/采样/指标 | planned | M2-LLM、M2.7 |
+| **M2.9** | **稳定性与可观测性**：内存护栏、上下文上限、错误路径、指标 | planned | M2.8 |
+| **M2.10** | 模型获取脚本（hf-mirror endpoint + 校验） | planned | M2.8 |
+| M9 | 覆盖审计：脚本生成覆盖表 + 账本同步 | planned | 各里程碑 |
+| M2-rest | M2 剩余 ~194 个 op | planned（后置） | M2-LLM |
+| M3 | Random：先只做采样必需的 3 个，其余后置 | planned | M2-LLM |
+| M8a | 内置融合核：`fast_rms_norm`/`fast_rope`/`fast_sdpa`/`fast_layer_norm` | planned（随 M2-LLM） | M2-LLM |
+| M8b | 自定义 Metal kernel、`mlx_export_function` | planned（P2） | — |
+| M4 | Linalg 19 + FFT 14 | planned（P1） | — |
+| M5 | IO reader/writer + vtable | planned（P1） | — |
+| M6 | Closures / Transforms / Compile | planned（P1，后置） | — |
+| M7 | Distributed | planned（P2） | — |
+| M10 | 训练栈：F1 手写梯度 / F2 MLX 自动微分 | planned（后置） | — |
 
-- **M0（done）** 基础框架：加载、错误、句柄、DType/Device/Stream/Array 基础。
-- **M1（done）** 容器与补全层：Array/Device/Stream/String 剩余入口、Vectors、
-  公开 Maps、Optionals、Memory。已完成，进入 M2。
-- **M1.5（done）** API 门面重构：引入 `MlxSession`，把“每个 op 传一个
-  `MlxStream`”换成“session 提供执行上下文并统一释放原生对象”。破坏性变更，
-  项目未发布，无外部兼容包袱；趁 M2 的 231 个 op 尚未落地把形态定死。
-- **M2** 全部 Ops：M2.1 元素级与数学、M2.2 形状组合、M2.3 索引更新、
-  M2.4 归约与排序、M2.5 matmul/卷积/激活/量化。
-- **M3** Random 19 项。
-- **M4** Linalg 19 + FFT 14。
-- **M5** IO reader/writer 与 vtable 生命周期。
-- **M6** Closures/Transforms/Compile。
-- **M7** Distributed。
-- **M8** Fast/Metal/Export。
-- **M9** 覆盖审计：逐符号账本、所有状态可追溯、P0 完成门槛。
+## 5. 能力边界（决定路线的事实）
 
-## 5.1 会话门面重构（M1.5，done）
+### 5.1 MLX C 0.4.1 的推理能力：够用
 
-### 问题
+| 能力 | C API | 备注 |
+| --- | --- | --- |
+| 张量运算 | 231 个 ops 入口 | 推理所需只是其中约 22 个 |
+| 融合核 | `mlx_fast_rms_norm`/`rope`/`scaled_dot_product_attention`/`layer_norm` | **M8a 提到 P0**，它们是推理性能主力 |
+| 量化 | `mlx_quantized_matmul`/`mlx_dequantize`/`mlx_softmax` 等 | 4bit 模型主力路径 |
+| 内存护栏 | `mlx_set_memory_limit`/`set_wired_limit`/`set_cache_limit` + 峰值统计 | **M1 已绑定**，零新增原生工作即可用 |
+| 停止梯度 | `mlx_stop_gradient` | 训练用 |
 
-C API 的每个 op 都以 `mlx_stream_t` 结尾，直接翻译会让每个 Java 方法多带一个参数。
-M2 还有 231 个 op 待绑定，按此形态每个都要再写一遍参数与一次空检查。同时每个数组
-都要手工 `close()`。
+### 5.2 MLX C 0.4.1 的训练能力：只有自动微分原语
 
-### 关键事实
+| 能力 | C API | 说明 |
+| --- | --- | --- |
+| 自动微分 | ✅ `mlx_value_and_grad`、`mlx_vjp`、`mlx_jvp`、`mlx_checkpoint` | 全部以 `mlx_closure` 为入口 → 需要 M6 的 37 个 closure 入口 + FFM upcall |
+| **优化器** | ❌ **没有** | `mlx/c/` 28 个公开头里没有 optimizer.h；`libmlx.dylib` 中 optimizer 符号数为 0 |
+| **损失函数** | ❌ 没有 | MLX 的 `mlx.optimizers.losses` 是 Python 层实现 |
+| **nn 层** | ❌ 没有 | MLX 的 `mlx.nn` 是 Python 层实现 |
+| **参数树遍历** | ❌ 没有 | MLX 的 `mlx.utils.tree_flatten` 是 Python 层实现 |
 
-- 本切片能拿到的流只有**设备默认流**：`mlx_stream_new_device` 因 MLX 0.30.1 调度器
-  无法回收调度条目而 deferred。`mlx/c/stream.cpp` 证实 `mlx_default_cpu_stream_new`
-  等于 `mlx_get_default_stream(cpu)`，`mlx_default_gpu_stream_new` 同理 —— 所以
-  **stream 参数的信息量只等于“设备”**。
-- `mlx/c/private/array.h` 证实 `mlx_array` 的 ctx 是 `new mlx::core::array`
-  （shared_ptr）：删除句柄只减引用计数，图持有的引用仍在，因此关掉输入数组不会破坏
-  已构建的图。
+> **结论**：MLX C API 只提供"张量运算 + 自动微分原语"，训练栈的上层全在 Python 侧。
+> 在 Java 里训练不是**绑定**而是要**自己实现** nn 层 + optimizer + loss + 参数树 + 训练循环
+> （~1,700–2,100 行），再叠加 ~44 个原生入口和全项目最难的 upcall 机制。
+>
+> **因此本轮不做训练**（§1.1 决策 4）。未来两条路径：
+> - **F1 手写梯度**（低风险）：MLP/小 CNN 的前向 + Java 手推反向（~300–500 行），零新增原生入口。
+> - **F2 MLX 自动微分**（高投入）：M6 closure + `mlx_value_and_grad` 等，再自建 nn/optimizer/loss。
+>   只在需要训练 transformer 时才值得。
 
-### 结论
+### 5.3 结构性约束（写进 README 与契约）
 
-引入 `MlxSession`，同时承担执行上下文与生命周期作用域两个角色：
+1. **MLX 是函数式数组，没有 in-place 写**：`mlx_slice_update` 返回新数组，`mlx_array_set*` 已 deferred。
+   → KV cache 每步 append 是 O(ctx) 拷贝（mlx-lm 同样如此）→ 上下文长度要有上限。
+2. **无法创建多 stream**：`mlx_stream_new_device` deferred（调度器不可回收）。
+   → 所有 session 共享设备默认流 → **没有真并行**；并行靠合批或多进程。
+3. **C API 缺口**（已核实，记入账本）：
+   - 无 pooling（`mlx_max_pool`/`avg_pool` 都不存在）→ 池化用 `reshape` + `mlx_max_axes` 组合。
+   - 无 `mlx_silu`/`mlx_gelu` → SiLU = `x·sigmoid(x)`；GELU 用 `erf` 组合。
+   - `mlx_custom_jvp` 在 `transforms.h` 有声明但 **未导出** → deferred。
+   - `mlx_vmap` 无独立入口 → 只在 `mlx_custom_function(fun_vmap=…)` 里，且依赖 deferred 的 `transforms_impl.h`。
 
-| 关注点 | 做法 |
+## 6. 里程碑明细
+
+### 6.1 M2.6 代际释放（done）
+
+- **问题**：`MlxSession` 登记每一个句柄到 `close()` 才释放。24 层模型每步产生约 350 个中间数组，
+  生成数百 token 就是数万个句柄 + 全部中间 buffer 常驻 → 8GB 机器上 OOM。
+- **形态**：`MlxSession.mark()` 返回登记序号；`MlxSession.releaseTo(mark)` 逆序释放此后创建的全部句柄；
+  底层 `NativeRegistry.releaseFrom(int)`。已被释放的句柄，其 `MlxArray` 包装器表现为"已关闭"
+  （`NativeHandle.use()` 抛 `IllegalStateException`），与既有契约一致。
+- **语义**：KV cache 等长生命周期对象在 `mark()` 之前创建 → 不受影响；每步临时量每步回收一次。
+- **验收**：200 步合成解码后 `NativeRegistry.size()` 不随步数增长；重复 `releaseTo` 无副作用；
+  `releaseTo` 后使用对应数组抛 `IllegalStateException`。**已通过**（`MlxSessionNativeTest` 4 个用例，
+  `GenerationScopeDemo` 打印对比：不做释放时每步多 73 个句柄，做释放时 200 步后仍是 2 个）。
+
+### 6.2 M2-LLM op 子集（约 17 个）
+
+按依赖分组（新增）：
+
+| 组 | C 符号 | 用途 |
+| --- | --- | --- |
+| 嵌入 | `mlx_take_along_axis` | token id → embedding 行 |
+| 归一化 | `mlx_fast_rms_norm` | RMSNorm（M8a 一并提上来） |
+| 位置 | `mlx_fast_rope` | RoPE（`int offset` 重载正好用于 KV cache 位置） |
+| 注意力 | `mlx_fast_scaled_dot_product_attention` | causal 注意力 |
+| 激活 | `mlx_sigmoid` | SiLU = `x·sigmoid(x)` |
+| 线性 | `mlx_quantized_matmul` | 4bit 矩阵乘 |
+| 线性 | `mlx_dequantize` | 反量化 embedding 表 |
+| 精度 | `mlx_astype` | BF16 → FP16 |
+| 采样 | `mlx_argmax_axis` | greedy 采样 |
+| 采样 | `mlx_random_categorical` | 温度采样 |
+| 缓存 | `mlx_concatenate` | KV cache 追加 |
+| GQA | `mlx_broadcast_to` / `mlx_repeat_axis` | 2 KV 头 → 14 Q 头展开 |
+| 数值 | `mlx_maximum`/`mlx_divide`/`mlx_logsumexp_axis`/`mlx_subtract`/`mlx_exp` | clamp、温度、log-softmax |
+
+- **落地方式**：先在 `internal/NativeArrayOps` 抽参数化模板
+  （`unary`/`binary`/`axisInt`），之后每个 op ≈ **10–14 行**
+  （符号字段 + 绑定 + 一次模板调用 + 公开方法 + 一行 Javadoc）。
+- **已绑定的入口**：`mlx_sigmoid`、`mlx_exp`、`mlx_rsqrt`、`mlx_subtract`、`mlx_divide`、
+  `mlx_maximum`、`mlx_power`、`mlx_logsumexp_axis`、`mlx_argmax_axis`、`mlx_take_along_axis`、
+  `mlx_concatenate_axis`、`mlx_concatenate`、`mlx_broadcast_to`、`mlx_repeat_axis`、`mlx_astype`、
+  `mlx_fast_rms_norm`、`mlx_fast_rope`、`mlx_fast_scaled_dot_product_attention`、
+  `mlx_quantized_matmul`、`mlx_dequantize`、`mlx_quantize`、`mlx_random_key`、`mlx_random_split`、
+  `mlx_random_categorical`。
+- **踩过的坑（写进契约）**：MLX 的 `mlx_vector_array` 是**按值传递的 C 结构**，
+  FFM 里必须用结构布局（`FfmLayouts.HANDLE`）声明该参数；用 `ADDRESS` 传会把手柄当裸指针，
+  MLX 侧读到垃圾向量并抛 `std::length_error("vector")`。
+- **测试**：**表驱动**参数化测试（op, 入参, 期望）覆盖全部新 op，CPU/GPU 一致性 +
+  1 组广播/形状边界；不再"每个 op 写 3 个测试方法"。
+- **验收**：新符号全部链接成功；fast 三件套与手写参考实现对拍 1e-5；
+  `mlx_quantized_matmul` 与 fp16 matmul 结果 1e-2 内一致。
+
+### 6.3 M2.7 `mlx4j-tokenizer`（schema 驱动）
+
+- **原理**：HuggingFace `tokenizer.json` 是 `tokenizers` 库把分词器**完全声明化**的产物，
+  结构是固定五段流水线：`Normalizer → PreTokenizer → Model → PostProcessor → Decoder`，
+  外加 `added_tokens`。
+- **因此**：Java 侧实现这套 schema，**新模型族只换 JSON、不写新代码**。
+- **实现范围**（覆盖现代 LLM 的最小集）：
+
+  | 段 | type | 覆盖模型族 |
+  | --- | --- | --- |
+  | Normalizer | `NFC`/`NFD`/`NFKC`（用 JDK `java.text.Normalizer`）、`Replace`、`Sequence`、`Strip` | 全部 |
+  | PreTokenizer | `ByteLevel`、`Split`(Regex)、`Whitespace`/`WhitespaceSplit`、`Metaspace`、`Sequence` | GPT-2/4、Qwen2/3、Llama-3、Gemma、Llama-2 |
+  | Model | **`BPE`**（先做）、`Unigram`、`WordPiece` | 全部 |
+  | PostProcessor | `ByteLevel`、`TemplateProcessing`、`Sequence` | 全部 |
+  | Decoder | `ByteLevel`、`Metaspace`/`Replace`、`Fuse`/`Strip` | 全部 |
+
+- **兼容性**：Qwen2.5 的预分词正则用 `(?i:...)`、`\p{L}`、`\p{N}`、`\s`、负向前瞻 ——
+  **Java 正则全部支持**，且 Java 与 Rust 的 `\p{L}`/`\p{N}` 语义一致（比 Python `re` 更接近 HF）。
+- **ByteLevel 字母表**用 GPT-2 的 `bytes_to_unicode` 规则算出来，不硬编码 256 项表。
+- **chat_template**：`tokenizer_config.json` 里是 Jinja2 文本。v1 用**内置模板**
+  （ChatML/Qwen、Llama-3、Mistral）+ **逃生口**（调用方传入渲染好的 prompt）；
+  后续实现 Jinja2 子集（~250–350 行）。
+- **验收**：与 `transformers`/`tokenizers` 参考实现对 20 条固定样例逐 token 一致；
+  模块独立可测、零第三方依赖。
+
+### 6.4 M2.8 `mlx4j-llm` 推理管线
+
+| 类 | 职责 |
 | --- | --- |
-| 执行上下文 | session 持有一个设备和该设备的默认流；数组记住自己的 session，op 自动取流 |
-| 生命周期 | session 登记它创建的全部原生句柄；`close()` 先同步流，再逆序释放，最后释放流与设备 |
-| 兜底 | session 注册自己的 `Cleaner`；数组强引用 session，因此不会被提前释放 |
-| 跨设备 | CPU/GPU 混合运算抛 `IllegalArgumentException`，在任何原生调用之前 |
-| 跨 session | 同设备允许，按接收者的 session 执行 |
+| `ModelConfig` | `config.json` → 强类型参数（层数/头数/KV 头/rope_theta/rms_norm_eps/vocab/tie_word_embeddings/**quantization.group_size,bits**） |
+| `WeightStore` | safetensors 张量名 → 内部结构（区分 `weight`/`scales`/`biases`） |
+| `Qwen2Model` | embed → N×(RMSNorm→QKV→RoPE→GQA-attn→o_proj→RMSNorm→SwiGLU)→final norm→lm_head |
+| `KvCache` | 每层 k/v 拼接式缓存 |
+| `Sampler` | greedy → 温度 → top-k/top-p → repetition penalty |
+| `Generation` | 预填充 + 逐 token 解码 + 每步 `releaseTo` 回收 |
+| `GenerationMetrics` | prefill ms / decode ms / tok/s / 峰值内存 / 句柄数 / stop reason |
 
-破坏性变更：`MlxArray` 的静态工厂与全部带 stream 的方法删除；`MlxIO` 并入
-`MlxSession`；容器与字符串的创建入口统一走 session。`MlxStream`/`MlxDevice` 类型
-本身保留，C 覆盖不变。
+- **权重路径（主线）**：线性层用 `mlx_quantized_matmul(x, w(U32), scales, biases, transpose=true,
+  group_size=64, bits=4)`；**embedding 表单独 `dequantize`**（151936×896 → 272MB fp16）。
+  权重常驻 ≈ 262MB。
+- **目标模型实测**：`mlx-community/Qwen2.5-0.5B-Instruct-4bit` = 628 张量
+  （169 个 U32 4bit 打包 + 459 个 F16）；24 层 / hidden 896 / 14 Q 头 / **2 KV 头** /
+  intermediate 4864 / rope_theta 1e6 / vocab 151936 / `tie_word_embeddings=true`。
+- **`tie_word_embeddings`** → lm_head 复用 embedding 表，不额外加载权重。
+- **验收**：固定 prompt → 贪心解码前 8 个 token 与 Python `mlx-lm` **逐 token 相同**；
+  中文可读；峰值内存 < 1GB；prefill/decode tok/s 有基线数字。
 
-## 6. M1 实施明细
+### 6.5 M2.9 稳定性与可观测性
 
-### 6.1 交付结果（done）
+- **内存护栏**（用 M1 已绑定的 `MlxMemory`，零新增原生工作）：
+  `setMemoryLimit`（超限 MLX 抛错而不是被 OOM killer 杀）/ `setWiredLimit`（限制统一内存占用）/
+  `setCacheLimit`（限制分配器缓存膨胀）/ `activeMemory`/`cacheMemory`/`peakMemory`/
+  `resetPeakMemory`/`clearCache`。
+- **上下文上限**：默认 4k（8GB 机器的稳妥值），超限明确异常，不静默截断。
+- **采样稳定性**：greedy 默认；温度/top-k/top-p/repetition penalty 可选；seed 固定可复现；
+  双停止符 `<|im_end|>`/`<|endoftext|>`；首 token 用 prefill 的 logits。
+- **错误路径**：量化元数据缺失/权重 dtype 异常 → **启动时拒绝**（不猜）。
+- **可观测性**：`GenerationMetrics` 每步打点。
+- **并发边界**：单一 session 串行；合批或多进程并行；不承诺线程内并行。
 
-补齐对象层，为剩余 Ops 的 vector 返回值和 optional 参数提供 ABI 支撑。按 `mlx/c/*.h`
-的唯一声明统计：
+### 6.6 效率优化：图编译的 ROI 结论
 
-| 模块 | 声明 | 已绑定 | 公开 Java API |
-| --- | ---: | ---: | --- |
-| Array | 63 | 51 | `MlxArray`：itemsize/strides/dim/describe、14 个标量 item 读取、`isAvailable`/`waitForResult`/三种 contiguous |
-| Device | 10 | 7 | `MlxDevice`：`defaultDevice()`、`describe()`、`sameAs()` |
-| Stream | 13 | 9 | `MlxStream`：`describe()`、`sameAs()`、`device()`、`index()` |
-| String | 5 | 4 | `MlxString`：`value`/`copyFrom`/`close`；创建走 `MlxSession.string` |
-| Vectors | 44 | 44 | 四个容器类，创建入口统一走 `MlxSession`，其余操作（`get`/`append`/`appendAll`/`replaceWith`/`replaceAll`/`replaceWithValue`/`size`/`toList`）全部公开 |
-| Maps | 16 | 16 | `MlxStringArrayMap`、`MlxStringStringMap`：创建走 `MlxSession`，`put`/`find`/`copyFrom`/`entries` 公开 |
-| Optionals | 3 类型 | 3 | `MlxOptionalInt`/`MlxOptionalFloat`/`MlxOptionalDType` 与 `NativeOptionals` 编解码 |
-| Memory | 9 | 9 | `MlxMemory`：4 个读取、2 个无状态操作、3 个返回旧值的 setter |
+- `mlx_compile` 只依赖 closure 家族里的 **6 个入口**
+  （`mlx_closure_new_func`/`_new_func_payload`/`_set`/`_apply`/`_free` + `mlx_compile`），
+  **不需要 M6 的全部 37 个**（其余 31 个只服务自动微分）。
+- 但语义复杂：MLX 的 compile 会**缓存图**，回调只在首次 trace 时被调用一次 →
+  **KV cache 必须是编译函数的输入和输出**（每层一个编译函数：输入 (x,k,v)，输出 (x',k',v')），
+  否则 cache 更新不会发生。
+- **决策**：v1 不上 compile。先用 M8a 融合核 + 参数化模板压住 eager 开销；
+  **测量 decode 中"图构建占比"**，> 20% 才启动 M2.11（compile + 每层 cache 进出改造）。
 
-绑定符号总数 161（含 M0 的 ops/io/version/error 与 5 个创建型 op），全部在固定的 `libmlxc.dylib` 中导出。
+### 6.7 省 token 的两条机制（贯穿全部阶段）
 
-### 6.2 明确暂缓（deferred）
-
-- `mlx_set_default_stream`、`mlx_set_default_device`：进程级可变默认值会造成隐式全局
-  状态，当前 API 用显式的 `MlxSession` 表达执行上下文；如需支持，放到 M2 之后单独设计。
-- `mlx_stream_new`/`mlx_stream_set`、`mlx_device_new`/`mlx_device_set`、`mlx_array_new`、
-  `mlx_string_new`：空句柄 + 赋值是 C 层的实现工具（`mlx_string_new` 返回 null-ctx
-  句柄，必须先 `mlx_string_set` 才能读取），不暴露为稳定 Java API。
-- `mlx_array_set`、`mlx_array_set_*`（9 个）：保持 `MlxArray` 不可变句柄模型，不公开。
-- `mlx_stream_new_device`：固定版本调度器无法回收新建 stream 的调度条目与线程
-  （见 `docs/mlx-c-contract.md`），继续只用 `mlx_get_default_stream`。
-- `mlx_array_new_float32`、`mlx_array_new_double`：头文件标注与 `mlx_array_new_float`/
-  `mlx_array_new_float64` 相同，由已绑定入口覆盖，不重复绑定。
-
-### 6.3 验收结果
-
-- 每项新 API 都有对应 C 函数映射和 Javadoc（含所有权、错误语义与官方文档链接）；
-  `:mlx4j-core:javadoc`（`-Xdoclint:all,-missing`）通过。
-- 容器覆盖：空、单元素、批量 append、越界、双重关闭、复制构造、单值/批量替换、
-  关闭后使用均有测试；`MlxArrayVectorVector.toList()` 与四个容器的
-  `ofValue`/`replaceAll`/`replaceWithValue` 已补齐。
-- 数值验证：CPU/GPU 在同一套元数据、连续性、惰性求值、标量 item 与容器读值断言下
-  结果一致。
-- 测试总数：19 个单元测试 + 68 个集成测试全部通过（M0 基线为 13 + 25）。
-- 可选类型的按值传参 ABI 验证留到 M2.1 第一个带 optional 参数的 op；M1 只做布局与
-  编解码往返的单元测试。
+1. **op 参数化模板**（5 个 helper）→ 每个 op 从 ~28 行降到 ~12 行。
+2. **文档按里程碑批量更新 + 覆盖表脚本生成** → 取消"每个 op 提交同步 4 个文档"的开销。
 
 ## 7. 优先级与下游
 
-- P0：M1 → M2（LLM 必需子集）→ M3 采样。
-- P1：M4 linalg/FFT、M5 IO 流、M6 变换与编译。
-- P2：M7 分布式、M8 Fast/Metal/Export。
+- **P0（当前）**：M2.6 → M2-LLM → M2.7 → M2.8 → M2.9 → M2.10 → M9。
+- **P1**：M4 linalg/FFT、M5 IO 流、M6 变换与编译（其中"最小 closure 集"可独立取用）。
+- **P2**：M7 分布式、M8b 自定义 Metal kernel / export。
+- **后置**：M2-rest、M3 其余、M10 训练栈。
 - 与下游关系见 `docs/mlx-c-api-roadmap.md` 第五节。

@@ -445,6 +445,176 @@ public final class NativeArrayOps {
                 }));
     }
 
+    // ------------------------------------------------------------------
+    // M2-LLM operation templates and operations
+    //
+    // The LLM subset shares a handful of call shapes, so a new operation is
+    // the symbol plus one call:
+    //   unary    (res, a, stream)
+    //   binary   (res, a, b, stream)
+    //   axisInt  (res, a, axis, keepdims, stream)
+    // ------------------------------------------------------------------
+
+    /**
+     * Runs an operation with the signature {@code (res, a, stream)}.
+     */
+    public static NativeHandle unary(
+            String operation, MethodHandle handle, NativeHandle a, NativeHandle stream) {
+        return outCall(operation, NativeArrayOps::release, out ->
+                a.use(aCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(handle, out, aCell, streamCell);
+                    NativeErrors.checkStatus(operation, status);
+                    return null;
+                })));
+    }
+
+    /**
+     * Runs an operation with the signature {@code (res, a, axis, keepdims, stream)}.
+     */
+    public static NativeHandle axisInt(
+            String operation, MethodHandle handle, NativeHandle a, int axis, boolean keepDims,
+            NativeHandle stream) {
+        return outCall(operation, NativeArrayOps::release, out ->
+                a.use(aCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            handle, out, aCell, axis, keepDims, streamCell);
+                    NativeErrors.checkStatus(operation, status);
+                    return null;
+                })));
+    }
+
+    public static NativeHandle sigmoid(NativeHandle a, NativeHandle stream) {
+        return unary("mlx_sigmoid", NativeRuntime.symbols().SIGMOID, a, stream);
+    }
+
+    public static NativeHandle exp(NativeHandle a, NativeHandle stream) {
+        return unary("mlx_exp", NativeRuntime.symbols().EXP, a, stream);
+    }
+
+    public static NativeHandle rsqrt(NativeHandle a, NativeHandle stream) {
+        return unary("mlx_rsqrt", NativeRuntime.symbols().RSQRT, a, stream);
+    }
+
+    public static NativeHandle subtract(NativeHandle a, NativeHandle b, NativeHandle stream) {
+        return binary("mlx_subtract", NativeRuntime.symbols().SUBTRACT, a, b, stream);
+    }
+
+    public static NativeHandle divide(NativeHandle a, NativeHandle b, NativeHandle stream) {
+        return binary("mlx_divide", NativeRuntime.symbols().DIVIDE, a, b, stream);
+    }
+
+    public static NativeHandle maximum(NativeHandle a, NativeHandle b, NativeHandle stream) {
+        return binary("mlx_maximum", NativeRuntime.symbols().MAXIMUM, a, b, stream);
+    }
+
+    public static NativeHandle power(NativeHandle a, NativeHandle b, NativeHandle stream) {
+        return binary("mlx_power", NativeRuntime.symbols().POWER, a, b, stream);
+    }
+
+    public static NativeHandle logsumexpAxis(
+            NativeHandle a, int axis, boolean keepDims, NativeHandle stream) {
+        return axisInt("mlx_logsumexp_axis", NativeRuntime.symbols().LOGSUMEXP_AXIS, a, axis,
+                keepDims, stream);
+    }
+
+    public static NativeHandle argmaxAxis(
+            NativeHandle a, int axis, boolean keepDims, NativeHandle stream) {
+        return axisInt("mlx_argmax_axis", NativeRuntime.symbols().ARGMAX_AXIS, a, axis,
+                keepDims, stream);
+    }
+
+    public static NativeHandle takeAlongAxis(
+            NativeHandle a, NativeHandle indices, int axis, NativeHandle stream) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_take_along_axis", NativeArrayOps::release, out ->
+                a.use(aCell -> indices.use(indicesCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.TAKE_ALONG_AXIS, out, aCell, indicesCell, axis, streamCell);
+                    NativeErrors.checkStatus("mlx_take_along_axis", status);
+                    return null;
+                }))));
+    }
+
+    public static NativeHandle broadcastTo(NativeHandle a, int[] shape, NativeHandle stream) {
+        Objects.requireNonNull(shape, "shape");
+        NativeShapes.elementCount(shape);
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment nativeShape = nativeShape(temporary, shape);
+            return outCall("mlx_broadcast_to", NativeArrayOps::release, out ->
+                    a.use(aCell -> stream.use(streamCell -> {
+                        NativeErrors.clear();
+                        int status = (int) NativeSymbols.invoke(
+                                symbols.BROADCAST_TO, out, aCell, nativeShape, (long) shape.length,
+                                streamCell);
+                        NativeErrors.checkStatus("mlx_broadcast_to", status);
+                        return null;
+                    })));
+        }
+    }
+
+    public static NativeHandle repeatAxis(
+            NativeHandle a, int repeats, int axis, NativeHandle stream) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_repeat_axis", NativeArrayOps::release, out ->
+                a.use(aCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.REPEAT_AXIS, out, aCell, repeats, axis, streamCell);
+                    NativeErrors.checkStatus("mlx_repeat_axis", status);
+                    return null;
+                })));
+    }
+
+    public static NativeHandle astype(NativeHandle a, DType dtype, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_astype", NativeArrayOps::release, out ->
+                a.use(aCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.ASTYPE, out, aCell, DTypeCode.of(dtype), streamCell);
+                    NativeErrors.checkStatus("mlx_astype", status);
+                    return null;
+                })));
+    }
+
+    /**
+     * Concatenates the arrays of a vector along one axis with
+     * {@code mlx_concatenate_axis}.
+     */
+    public static NativeHandle concatenateAxis(
+            NativeHandle arrays, int axis, NativeHandle stream) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_concatenate_axis", NativeArrayOps::release, out ->
+                arrays.use(arraysCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.CONCATENATE_AXIS, out, arraysCell, axis, streamCell);
+                    NativeErrors.checkStatus("mlx_concatenate_axis", status);
+                    return null;
+                })));
+    }
+
+    /**
+     * Concatenates the arrays of a vector along axis zero with
+     * {@code mlx_concatenate}.
+     */
+    public static NativeHandle concatenate(NativeHandle arrays, NativeHandle stream) {
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_concatenate", NativeArrayOps::release, out ->
+                arrays.use(arraysCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.CONCATENATE, out, arraysCell, streamCell);
+                    NativeErrors.checkStatus("mlx_concatenate", status);
+                    return null;
+                })));
+    }
+
     public static byte[] bytes(NativeHandle array, NativeHandle stream) {
         try (NativeHandle contiguous = contiguous(array, stream)) {
             eval(contiguous);
@@ -485,7 +655,10 @@ public final class NativeArrayOps {
         return status;
     }
 
-    private static NativeHandle binary(
+    /**
+     * Runs an operation with the signature {@code (res, a, b, stream)}.
+     */
+    public static NativeHandle binary(
             String operation, MethodHandle handle, NativeHandle a, NativeHandle b, NativeHandle stream) {
         return outCall(operation, NativeArrayOps::release, out -> {
             a.use(aCell -> b.use(bCell -> stream.use(streamCell -> {
