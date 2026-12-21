@@ -6,7 +6,7 @@
 ## 一、现状
 
 - 契约锁定：`mlx-c v0.4.1` + MLX `v0.30.1`；语义以官方文档为准，公共头文件只核对 ABI。
-- 已建立：原生库自解压与加载、错误回调、资源生命周期、`DType`、`Device`、`Stream`、
+- 已建立：原生库定位与加载（系统路径 / JVM 参数 / 环境变量 / 下载）、错误回调、资源生命周期、`DType`、`Device`、`Stream`、
   `MlxArray` 核心、10 个基础 ops、NPY/safetensors 路径 IO、safetensors 所需 map 的内部绑定。
 - **M1（容器与补全层）已完成**：Array/Device/Stream/String 剩余入口、全部 Vectors、
   公开 Maps、Optionals、Memory。
@@ -71,7 +71,7 @@
 
 ### M0 基础框架（已完成）
 
-加载/解压、错误回调、句柄生命周期、FFM 符号校验、`DType`、`Device`/`Stream`、
+加载与下载校验、错误回调、句柄生命周期、FFM 符号校验、`DType`、`Device`/`Stream`、
 `MlxArray` 基础。后续所有模块都建立在它的资源与错误契约上，不重复设计。
 
 ### M1 容器与补全层（P0，已完成）

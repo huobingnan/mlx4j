@@ -51,13 +51,14 @@ classpath 上使用，没有运行时第三方依赖。
 脚本把 `mlx-c v0.4.1` 构建成 `libmlxc.dylib`，并使用官方 `mlx-metal 0.30.1` wheel
 提供的、已编译的 MLX 库、头文件、CMake 配置和 `mlx.metallib`。官方的 MLX 二进制
 避免依赖本机未安装的 Apple Metal 命令行编译器；`mlx-c` 本身仍由本机 CMake 编译。
-首次执行需要网络。构建中间产物位于被忽略的 `.native/` 下。脚本同时把
-`libmlxc.dylib`、`libmlx.dylib` 和 gzip 压缩的 `mlx.metallib.gz` 复制到
-`mlx4j-core/src/main/resources/stone/mlx4j/core/native/mlx-c-0.4.1/macos-aarch64/`；
-这些资源会随 `mlx4j-core` 的 jar 一起发布，不需要在运行时设置环境变量。
-上游 MLX 和 `mlx-c` 的 MIT 许可文本也一并放入 `META-INF/licenses/`。
-`mlx.metallib` 原始文件超过 GitHub 的 100 MB 单文件限制，因此仓库内保存 gzip
-压缩版本；加载器会把它解压还原为 `mlx.metallib`。
+首次执行需要网络。构建中间产物位于被忽略的 `.native/` 下。
+
+**原生库不再打进 jar。** 脚本最后把三个原生文件打成一个可发布归档
+`dist/mlx4j-native-0.4.1-macos-aarch64.zip`，同时写出它的 SHA-256 摘要，并更新
+jar 内的产物目录 `META-INF/mlx4j/native-artifacts.properties`。jar 里只有这份
+几 KB 的目录，没有任何原生代码；运行时的原生库由加载器按需下载并校验。
+
+上游 MLX 和 `mlx-c` 的 MIT 许可文本放入 `META-INF/licenses/`。
 
 .native/install 安装目录包含：
 
@@ -71,19 +72,19 @@ classpath 上使用，没有运行时第三方依赖。
 "$GRADLE" :mlx4j-core:test
 "$GRADLE" :mlx4j-core:integrationTest
 
-# 可选：显式使用本地构建目录而不使用 bundled resources
+# 可选：显式使用本地构建目录而不使用下载
 MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 ```
 
-如果不指定 `MLX4J_NATIVE_DIR`，集成测试也会走 bundled resources 的临时解压和链接路径。
-
-`test` 是不加载原生库的纯 Java 测试。`integrationTest` 只运行带 `native` 标签的
-测试，必须使用真实的固定版本原生库；缺少库时会直接失败，不会跳过。
+如果 `.native/install` 存在，Gradle 会自动把它作为 `-Dmlx4j.native.dir` 传给测试和
+示例任务，因此刚构建完原生夹具就能直接跑集成测试。`test` 是不加载原生库的纯 Java
+测试。`integrationTest` 只运行带 `native` 标签的测试，必须使用真实的固定版本原生库；
+缺少库时会直接失败，不会跳过。
 
 ### 运行检测与示例
 
-`mlx4j-example` 提供四个可直接运行的入口；Gradle 的示例任务已经加上所需的 FFM
-启动参数：
+`mlx4j-example` 提供可直接运行的入口；Gradle 的示例任务已经加上所需的 FFM
+启动参数。任务定义在 `gradle/demos.gradle`，不在 `build.gradle` 里：
 
 ```bash
 "$GRADLE" :mlx4j-example:run
@@ -94,8 +95,9 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 "$GRADLE" :mlx4j-example:runLlmOpsDemo
 ```
 
-默认使用 jar 内的资源包；也可用 `MLX4J_NATIVE_DIR` 或
-`-Dmlx4j.native.dir` 覆盖。`run` 会打印最终实际加载的目录。
+默认使用本机构建的原生夹具（`.native/install`）；也可以用 `MLX4J_NATIVE_DIR` 或
+`-Dmlx4j.native.dir` 覆盖，或者配置产物仓库让加载器下载。`run` 会打印最终实际加载的
+目录和它的来源。
 
 - `run` 执行 `RuntimeCheck`：打印 Java、平台、MLX 版本，检查 CPU/GPU 的
   `softmax(x @ w + b)`，设备信息、全部 dtype 的字节往返以及 safetensors 文件
@@ -157,23 +159,40 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 --enable-native-access=ALL-UNNAMED
 ```
 
-原生库按以下顺序查找，找到后不会静默回退到别的 MLX 安装：
+原生库**不打包进 jar**。加载器按下面的顺序查找，找到后不会静默回退到别的 MLX
+安装：
 
-1. 系统属性 `mlx4j.native.dir`
-2. 环境变量 `MLX4J_NATIVE_DIR`
-3. `java.library.path` 中目录或其 `lib/` 子目录
-4. classpath 中由本 jar 提供的 bundled resources
+1. **系统链接路径**：`java.library.path` 中的目录及其 `lib/` 子目录，然后是平台的
+   常规安装前缀（macOS 的 `/usr/local/lib`、`/opt/homebrew/lib`、`/usr/lib` 等）。
+   用包管理器装好的 MLX 无需任何配置就能被找到。
+2. **JVM 参数** `-Dmlx4j.native.dir=...`
+3. **环境变量** `MLX4J_NATIVE_DIR`
+4. **网络下载**：从产物仓库拉取归档，校验 SHA-256 后解压到本地缓存
+5. **降级报错**：错误信息列出上面每一步和失败原因
 
 前两项的值可以是安装前缀（例如 `.native/install`），也可以直接是包含
 `libmlxc.dylib` 的目录。加载前会检查三个文件；加载后再检查本切片使用的每个 C
-符号。缺失符号会变成 `MlxLoadException`，而不是在调用中崩溃。显式指定了无效的
-`-Dmlx4j.native.dir` 或环境变量时会直接报错，不会偷偷回退到内置资源。
+符号。缺失符号会变成 `MlxLoadException`，而不是在调用中崩溃。
 
-走到第 4 步时，加载器在 `java.io.tmpdir` 下为当前进程创建一个仅有所有者权限的
-`mlx4j-native-*` 目录，把资源解包成三个原生文件（其中 `mlx.metallib.gz` 先解压），
-再从这个目录完成 `dlopen` 和 FFM 符号链接；正常 JVM 退出时用 shutdown hook 删除
-该临时目录。实际目录可通过
-`Mlx.nativeLibraryDirectory()` 查询（`RuntimeCheck` 也会打印）。
+**显式指定的路径不会被忽略。** 如果 `-Dmlx4j.native.dir` 或 `MLX4J_NATIVE_DIR`
+指向的目录里没有完整的运行时，加载器直接报错并列出缺了哪些文件，不会偷偷回退到
+系统路径或下载。
+
+下载步骤的配置项：
+
+| 配置 | 系统属性 | 环境变量 | 说明 |
+| --- | --- | --- | --- |
+| 产物仓库 | `mlx4j.native.repo` | `MLX4J_NATIVE_REPO` | 归档所在的基地址，目录项按 `<base>/<file>` 拼接 |
+| 单个归档 | `mlx4j.native.url` | — | 直接指定归档 URL，需要配 `mlx4j.native.sha256` |
+| 摘要 | `mlx4j.native.sha256` | — | 归档的 SHA-256，缺失时拒绝下载 |
+| 本地缓存 | `mlx4j.native.cache.dir` | `MLX4J_NATIVE_CACHE_DIR` | 默认 `~/.mlx4j/native` |
+
+归档来自 jar 内的产物目录 `META-INF/mlx4j/native-artifacts.properties`，它固定了每个
+平台归档的文件名和 SHA-256。下载会先比对摘要再解压；解压到缓存目录后写入摘要标记，
+后续启动直接复用缓存。缓存目录用文件锁保护，多个 JVM 同时启动只会下载一次。
+
+实际加载的目录可通过 `Mlx.nativeLibraryDirectory()` 查询，来源可通过
+`Mlx.nativeLibrarySource()` 查询（`RuntimeCheck` 也会打印）。
 
 ## API 语义
 
@@ -269,10 +288,11 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 ```text
 build.gradle              所有子工程共用的 Gradle 配置
 settings.gradle           子工程声明
+gradle/demos.gradle       mlx4j-example 的运行与 demo 任务
 mlx4j-core/               FFM 绑定与稳定 Java API
 mlx4j-llm/                推理管线（尚未实现）
 mlx4j-example/            运行检测与 API 演示
-tools/build-native.sh     固定版本原生夹具构建
+tools/build-native.sh     固定版本原生夹具构建与产物打包
 docs/mlx-c-contract.md    MLX C 0.4.1 契约与当前映射
 docs/mlx-c-api-roadmap.md 全量官方 API 覆盖规划与阶段安排
 ```

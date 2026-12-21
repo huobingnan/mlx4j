@@ -13,12 +13,22 @@ import java.nio.file.Path;
  * documentation</a>. The native fixture is pinned to mlx-c v0.4.1 and MLX
  * v0.30.1.</p>
  *
- * <p>The binding searches for its native library in this order:
- * {@code -Dmlx4j.native.dir}, {@code MLX4J_NATIVE_DIR}, then
- * {@code java.library.path}. If none provides a runtime, it extracts the
- * bundled macOS arm64 resources into {@code java.io.tmpdir}. Each directory
- * must contain {@code libmlxc.dylib}, {@code libmlx.dylib}, and
- * {@code mlx.metallib}.</p>
+ * <p>The native runtime is not shipped inside the jar. The binding looks for
+ * it in this order:</p>
+ *
+ * <ol>
+ *   <li>the system library path: {@code java.library.path} followed by the
+ *       conventional install prefixes of the platform;</li>
+ *   <li>the system property {@code mlx4j.native.dir};</li>
+ *   <li>the environment variable {@code MLX4J_NATIVE_DIR};</li>
+ *   <li>a download from the repository configured with
+ *       {@code mlx4j.native.repo} or {@code MLX4J_NATIVE_REPO}, verified
+ *       against the SHA-256 digest of the published artifact;</li>
+ *   <li>an actionable failure that lists every step that was tried.</li>
+ * </ol>
+ *
+ * <p>Each directory must contain {@code libmlxc.dylib}, {@code libmlx.dylib},
+ * and {@code mlx.metallib}.</p>
  */
 public final class Mlx {
     private Mlx() {
@@ -55,13 +65,26 @@ public final class Mlx {
      *
      * <p>For an explicit {@code -Dmlx4j.native.dir} or {@code MLX4J_NATIVE_DIR}
      * it is the resolved directory that contains the three native files
-     * (possibly the {@code lib} child of an install prefix). For the bundled
-     * runtime it is the per-process directory under {@code java.io.tmpdir}
-     * created during initialization.</p>
+     * (possibly the {@code lib} child of an install prefix). For a downloaded
+     * runtime it is the artifact directory inside the local download cache.</p>
      *
      * @return the absolute native library directory
      */
     public static Path nativeLibraryDirectory() {
         return NativeRuntime.nativeLibraryDirectory();
+    }
+
+    /**
+     * Returns the step of the resolution chain that produced the loaded
+     * native runtime.
+     *
+     * <p>One of the system library path, the {@code mlx4j.native.dir} system
+     * property, the {@code MLX4J_NATIVE_DIR} environment variable, or a
+     * downloaded artifact.</p>
+     *
+     * @return a human readable description of the resolution step
+     */
+    public static String nativeLibrarySource() {
+        return NativeRuntime.nativeLibrarySource();
     }
 }

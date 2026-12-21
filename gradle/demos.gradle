@@ -1,0 +1,79 @@
+// Run tasks for mlx4j-example.
+//
+// The demo tasks live in their own script so that build.gradle stays small as
+// the demo suite grows: a new demo is one entry in the list below, or simply
+// a new *Demo class, and never a change to build.gradle.
+//
+// Every demo needs the FFM native-access flag and the runtime classpath of
+// the example module. The native runtime itself is resolved by the loader at
+// runtime; the root build script points the JVM at the locally built fixture
+// when one exists.
+
+application {
+    mainClass = 'stone.mlx4j.example.RuntimeCheck'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.named('run', JavaExec) {
+    description = 'Runs the mlx4j runtime check against the real MLX native library.'
+}
+
+// FFM is a restricted API: every JVM that reaches the native runtime needs
+// the native-access flag.
+def demoJvmArgs = ['--enable-native-access=ALL-UNNAMED']
+
+/**
+ * Registers a demo run task.
+ *
+ * The parameter names differ from the task property names on purpose: inside
+ * a task configuration closure the delegate wins over the captured variable,
+ * so `mainClass = mainClass` would assign null.
+ */
+def registerDemo = { String taskName, String demoMainClass, String demoDescription ->
+    tasks.register(taskName, JavaExec) {
+        group = 'application'
+        description = demoDescription
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = demoMainClass
+        jvmArgs demoJvmArgs
+    }
+}
+
+// The demos with an explicit task name. The order is the order in which the
+// tasks are listed by `gradle tasks`.
+def demos = [
+        'runBasicDemo'          : ['stone.mlx4j.example.BasicOperationsDemo',
+                                    'Runs the basic tensor operations demo.'],
+        'runArrayCompletionDemo': ['stone.mlx4j.example.ArrayCompletionDemo',
+                                    'Runs the M1 completion-layer demo (array, device, stream, string).'],
+        'runContainersDemo'     : ['stone.mlx4j.example.ContainersDemo',
+                                    'Runs the M1 container-layer demo (vectors, maps, optionals, memory).'],
+        'runGenerationScopeDemo': ['stone.mlx4j.example.GenerationScopeDemo',
+                                    'Runs the M2.6 generation-scope demo (mark and releaseTo).'],
+        'runLlmOpsDemo'         : ['stone.mlx4j.example.LlmOpsDemo',
+                                    'Runs the M2-LLM operation demo (element-wise, fused kernels, 4 bit weights).'],
+]
+
+def registeredMainClasses = [] as Set
+demos.each { taskName, demo ->
+    registerDemo(taskName, demo[0], demo[1])
+    registeredMainClasses << demo[0]
+}
+
+// Every other *Demo class of the example module gets a run task named after
+// it, so a new demo file is runnable without touching this script.
+def sourceRoot = file('src/main/java')
+fileTree(sourceRoot) { include '**/*Demo.java' }
+        .sort { it.absolutePath }
+        .each { source ->
+            if (!(source.text =~ /public\s+static\s+void\s+main\s*\(/)) {
+                return
+            }
+            def relative = source.absolutePath.substring(sourceRoot.absolutePath.length() + 1)
+            def className = relative.replace('/', '.').replaceAll(/\.java$/, '')
+            if (registeredMainClasses.contains(className)) {
+                return
+            }
+            def simpleName = source.name - '.java'
+            registerDemo("run${simpleName}", className, "Runs the ${simpleName} demo.")
+        }

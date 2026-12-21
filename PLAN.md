@@ -44,8 +44,9 @@
 - 契约锁定 `mlx-c v0.4.1` + MLX `v0.30.1`；文档是语义依据，公共头文件只核对 ABI。
 - JDK 25 FFM、Gradle 9.1.0、不使用 wrapper、不定义 JPMS 模块。
 - Java 根包 `stone.mlx4j`，公开 API 在 `stone.mlx4j.core`，FFM 细节在 `stone.mlx4j.core.internal`。
-- 原生库以 gzip 资源随 jar 发布，运行时解压到 `java.io.tmpdir`；保留 `-Dmlx4j.native.dir`
-  和 `MLX4J_NATIVE_DIR` 覆盖。
+- 原生库**不进 jar**：jar 只带一份产物目录（文件名 + SHA-256），运行时按
+  系统链接路径 → `-Dmlx4j.native.dir` → `MLX4J_NATIVE_DIR` → 网络下载（校验后进本地
+  缓存）→ 报错的顺序解析。
 - **零第三方运行时依赖**（分词器、JSON 解析都自己写）。
 - 分词器与推理管线放在**独立子工程**：`mlx4j-tokenizer`（不依赖 core）、
   `mlx4j-llm`（依赖 core + tokenizer）。
@@ -54,7 +55,7 @@
 
 | 项 | 说明 |
 | --- | --- |
-| 加载与资源 | 加载器、bundled resources 解压与清理、符号校验、`Mlx.nativeLibraryDirectory()` |
+| 加载与资源 | 加载器（系统路径 → JVM 参数 → 环境变量 → 下载 → 报错）、产物目录与 SHA-256 校验、下载缓存、符号校验、`Mlx.nativeLibraryDirectory()` |
 | 错误 | `mlx_set_error_handler` 上跳桩、同线程错误捕获、状态/空句柄检查 |
 | 生命周期 | `NativeHandle`、全局可重入锁、关闭等待、Cleaner 兜底、`NativeRegistry` 作用域登记 |
 | 会话门面 | `MlxSession`：设备 + 默认流 + 作用域；数组/容器/字符串工厂、IO、创建型 op |

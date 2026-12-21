@@ -7,7 +7,22 @@ allprojects {
     }
 }
 
+// The native runtime is resolved by the loader at runtime: the system library
+// path first, then -Dmlx4j.native.dir, then MLX4J_NATIVE_DIR, then a
+// download from the artifact repository.
+//
+// An explicit -Dmlx4j.native.dir always wins. Otherwise the fixture built by
+// tools/build-native.sh is used when it exists, so a fresh checkout can run
+// the demos and the integration tests without extra setup.
 def explicitNativeDir = providers.systemProperty('mlx4j.native.dir')
+def localNativeDir = rootProject.file('.native/install')
+def nativeDir = providers.provider {
+    def explicit = explicitNativeDir.getOrNull()
+    if (explicit != null && !explicit.isBlank()) {
+        return explicit
+    }
+    return localNativeDir.isDirectory() ? localNativeDir.absolutePath : null
+}
 
 subprojects {
     apply plugin: 'java-library'
@@ -23,12 +38,6 @@ subprojects {
             languageVersion = JavaLanguageVersion.of(25)
         }
         withSourcesJar()
-    }
-
-    tasks.named('sourcesJar', Jar) {
-        // The native bundle is an implementation resource for the binary jar,
-        // not Java source code.
-        exclude 'stone/mlx4j/core/native/**'
     }
 
     tasks.withType(JavaCompile).configureEach {
@@ -47,14 +56,16 @@ subprojects {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         jvmArgs += '--enable-native-access=ALL-UNNAMED'
-        if (explicitNativeDir.present) {
-            systemProperty 'mlx4j.native.dir', explicitNativeDir.get()
+        def directory = nativeDir.getOrNull()
+        if (directory != null) {
+            systemProperty 'mlx4j.native.dir', directory
         }
     }
 
     tasks.withType(JavaExec).configureEach {
-        if (explicitNativeDir.present) {
-            systemProperty 'mlx4j.native.dir', explicitNativeDir.get()
+        def directory = nativeDir.getOrNull()
+        if (directory != null) {
+            systemProperty 'mlx4j.native.dir', directory
         }
     }
 }
@@ -88,52 +99,7 @@ project(':mlx4j-example') {
         implementation project(':mlx4j-core')
     }
 
-    application {
-        mainClass = 'stone.mlx4j.example.RuntimeCheck'
-        applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
-    }
-
-    tasks.named('run', JavaExec) {
-        description = 'Runs the mlx4j runtime check against the real MLX native library.'
-    }
-
-    tasks.register('runBasicDemo', JavaExec) {
-        group = 'application'
-        description = 'Runs the basic tensor operations demo.'
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'stone.mlx4j.example.BasicOperationsDemo'
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-    }
-
-    tasks.register('runArrayCompletionDemo', JavaExec) {
-        group = 'application'
-        description = 'Runs the M1 completion-layer demo (array, device, stream, string).'
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'stone.mlx4j.example.ArrayCompletionDemo'
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-    }
-
-    tasks.register('runContainersDemo', JavaExec) {
-        group = 'application'
-        description = 'Runs the M1 container-layer demo (vectors, maps, optionals, memory).'
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'stone.mlx4j.example.ContainersDemo'
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-    }
-
-    tasks.register('runGenerationScopeDemo', JavaExec) {
-        group = 'application'
-        description = 'Runs the M2.6 generation-scope demo (mark and releaseTo).'
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'stone.mlx4j.example.GenerationScopeDemo'
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-    }
-
-    tasks.register('runLlmOpsDemo', JavaExec) {
-        group = 'application'
-        description = 'Runs the M2-LLM operation demo (element-wise, fused kernels, 4 bit weights).'
-        classpath = sourceSets.main.runtimeClasspath
-        mainClass = 'stone.mlx4j.example.LlmOpsDemo'
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-    }
+    // The demo run tasks live in their own script so that this file stays
+    // small as the demo suite grows.
+    apply from: "$rootDir/gradle/demos.gradle"
 }

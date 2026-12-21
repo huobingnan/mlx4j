@@ -14,12 +14,15 @@
 | Java | Liberica NIK 25 |
 | FFM | `java.lang.foreign`，Java 25 正式 API |
 
-构建脚本把 `libmlxc.dylib`、`libmlx.dylib` 和 gzip 压缩的 `mlx.metallib.gz` 放到
-`mlx4j-core/src/main/resources/stone/mlx4j/core/native/mlx-c-0.4.1/macos-aarch64/`，
-使它们成为随 `mlx4j-core` jar 发布的资源。压缩 metallib 是为了避开 GitHub 的
-100 MB 单文件限制。未显式指定原生目录时，加载器把资源解包到 `java.io.tmpdir` 下
-当前进程私有的 `mlx4j-native-*` 目录（还原出未压缩的 `mlx.metallib`）后链接；
-显式指定 `-Dmlx4j.native.dir` 或 `MLX4J_NATIVE_DIR` 时仍然优先使用指定目录。
+构建脚本把 `libmlxc.dylib`、`libmlx.dylib` 和 `mlx.metallib` 打成可发布归档
+`dist/mlx4j-native-0.4.1-macos-aarch64.zip`，并把它的 SHA-256 写进 jar 内的产物目录
+`META-INF/mlx4j/native-artifacts.properties`。**原生库不随 jar 发布**，jar 里只有这份
+几 KB 的目录。
+
+运行时加载器按顺序查找：系统链接路径（`java.library.path` 加平台常规安装前缀）→
+`-Dmlx4j.native.dir` → `MLX4J_NATIVE_DIR` → 从产物仓库下载并校验 SHA-256 → 报错。
+下载的归档解压到本地缓存目录（默认 `~/.mlx4j/native`），后续启动直接复用。
+显式指定的目录若不完整会直接报错，不会回退。
 
 文档站点没有单独的 `mlx_version` 页面。`Mlx.runtimeVersion()` 只作为诊断，使用固定
 公共头文件 `version.h` 中的这个函数；它不参与张量行为或内存安全语义。文档没有覆盖

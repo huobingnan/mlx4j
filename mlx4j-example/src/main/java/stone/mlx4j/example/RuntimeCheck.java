@@ -41,13 +41,14 @@ public final class RuntimeCheck {
         }
         System.out.println("  native override: "
                 + (nativeDir == null || nativeDir.isBlank()
-                        ? "(none; java.library.path, then bundled resources)"
+                        ? "(none; the system library path, then the artifact repository)"
                         : nativeDir));
 
         try {
             Mlx.initialize();
             System.out.println("  MLX runtime: " + Mlx.runtimeVersion());
             System.out.println("  native directory: " + Mlx.nativeLibraryDirectory());
+            System.out.println("  native source: " + Mlx.nativeLibrarySource());
         } catch (RuntimeException exception) {
             System.out.println("  [FAIL] native runtime: " + exception.getMessage());
             exception.printStackTrace(System.out);
