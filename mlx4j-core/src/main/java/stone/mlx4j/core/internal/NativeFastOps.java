@@ -55,6 +55,17 @@ public final class NativeFastOps {
     }
 
     /**
+     * Normalizes with {@code mlx_fast_layer_norm}. The weight and the bias
+     * may be null, in which case MLX uses a unit weight and no bias.
+     */
+    public static NativeHandle layerNorm(
+            NativeHandle array, NativeHandle weight, NativeHandle bias, float eps,
+            NativeHandle stream) {
+        return NativeArrayOps.unaryTwoFloat("mlx_fast_layer_norm",
+                NativeRuntime.symbols().FAST_LAYER_NORM, array, weight, bias, eps, stream);
+    }
+
+    /**
      * Applies rotary position embeddings with {@code mlx_fast_rope}. The
      * frequencies are computed by MLX when {@code freqs} is null.
      */
@@ -105,7 +116,7 @@ public final class NativeFastOps {
                 });
             }
             MemorySegment mode = NativeStrings.cString(temporary, maskMode);
-            MemorySegment sinksCell = nullableHandle(temporary, null);
+            MemorySegment sinksCell = NativeArrayOps.nullableHandle(temporary, null);
             return NativeArrayOps.outCall("mlx_fast_scaled_dot_product_attention",
                     NativeArrayOps::release, out ->
                             queries.use(queriesCell -> keys.use(keysCell ->
@@ -137,7 +148,7 @@ public final class NativeFastOps {
             MemorySegment groupSizeCell = NativeOptionals.encode(temporary, groupSize);
             MemorySegment bitsCell = NativeOptionals.encode(temporary, bits);
             MemorySegment modeCell = NativeStrings.cString(temporary, mode);
-            MemorySegment biasesCell = nullableHandle(temporary, biases);
+            MemorySegment biasesCell = NativeArrayOps.nullableHandle(temporary, biases);
             return NativeArrayOps.outCall("mlx_quantized_matmul", NativeArrayOps::release, out ->
                     array.use(arrayCell -> weights.use(weightsCell ->
                             scales.use(scalesCell -> stream.use(streamCell -> {
@@ -168,7 +179,7 @@ public final class NativeFastOps {
             MemorySegment bitsCell = NativeOptionals.encode(temporary, bits);
             MemorySegment dtypeCell = NativeOptionals.encode(temporary, dtype);
             MemorySegment modeCell = NativeStrings.cString(temporary, mode);
-            MemorySegment biasesCell = nullableHandle(temporary, biases);
+            MemorySegment biasesCell = NativeArrayOps.nullableHandle(temporary, biases);
             return NativeArrayOps.outCall("mlx_dequantize", NativeArrayOps::release, out ->
                     weights.use(weightsCell -> scales.use(scalesCell -> stream.use(streamCell -> {
                         NativeErrors.clear();
@@ -208,19 +219,4 @@ public final class NativeFastOps {
         }
     }
 
-    /**
-     * Copies a handle into a fresh cell, or leaves the cell zeroed when the
-     * handle is null. A null {@code ctx} is how the MLX C API spells an
-     * absent optional array.
-     */
-    static MemorySegment nullableHandle(Arena arena, NativeHandle handle) {
-        MemorySegment cell = arena.allocate(FfmLayouts.HANDLE);
-        if (handle != null) {
-            handle.use(value -> {
-                NativeHandle.copyHandle(value, cell);
-                return null;
-            });
-        }
-        return cell;
-    }
 }

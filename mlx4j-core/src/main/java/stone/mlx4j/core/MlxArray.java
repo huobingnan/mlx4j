@@ -637,6 +637,30 @@ public final class MlxArray implements AutoCloseable {
     }
 
     /**
+     * Takes elements along one axis with C {@code mlx_take_axis}.
+     *
+     * <p>The result has the shape of the indices followed by the remaining
+     * dimensions of this array. That is the shape an embedding lookup needs:
+     * a table of {@code (rows, width)} and indices of
+     * {@code (batch, length)} produce {@code (batch, length, width)}.</p>
+     *
+     * <p>This differs from {@link #takeAlongAxis(MlxArray, int)}, which
+     * requires the indices to have the same shape as this array apart from
+     * the axis it takes along.</p>
+     *
+     * @param indices the indices to take
+     * @param axis the axis the indices apply to
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
+     */
+    public MlxArray takeAxis(MlxArray indices, int axis) {
+        session.requireCompatible(indices);
+        return session.adopt(
+                NativeArrayOps.takeAxis(handle, indices.handle, axis, session.streamHandle()));
+    }
+
+    /**
      * Broadcasts the array to a new shape with C {@code mlx_broadcast_to}.
      *
      * @param shape the target shape
@@ -688,6 +712,31 @@ public final class MlxArray implements AutoCloseable {
         return session.adopt(
                 NativeFastOps.rmsNorm(handle, weight == null ? null : weight.handle, eps,
                         session.streamHandle()));
+    }
+
+    /**
+     * Normalizes with the fused layer-norm kernel
+     * {@code mlx_fast_layer_norm}.
+     *
+     * <p>MLX normalizes over the last axis of the input. The weight and the
+     * bias may be null, in which case MLX uses a unit weight and no bias.</p>
+     *
+     * @param weight the per-channel weight, or null for a unit weight
+     * @param bias the per-channel bias, or null for no bias
+     * @param eps the epsilon added to the variance before the root
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/fast.html">MLX C 0.4.1: Fast</a>
+     */
+    public MlxArray layerNorm(MlxArray weight, MlxArray bias, float eps) {
+        if (weight != null) {
+            session.requireCompatible(weight);
+        }
+        if (bias != null) {
+            session.requireCompatible(bias);
+        }
+        return session.adopt(NativeFastOps.layerNorm(handle, weight == null ? null : weight.handle,
+                bias == null ? null : bias.handle, eps, session.streamHandle()));
     }
 
     /**

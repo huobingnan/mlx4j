@@ -82,12 +82,14 @@ final class NativeSymbols {
     final MethodHandle LOGSUMEXP_AXIS;
     final MethodHandle ARGMAX_AXIS;
     final MethodHandle TAKE_ALONG_AXIS;
+    final MethodHandle TAKE_AXIS;
     final MethodHandle CONCATENATE_AXIS;
     final MethodHandle CONCATENATE;
     final MethodHandle BROADCAST_TO;
     final MethodHandle REPEAT_AXIS;
     final MethodHandle ASTYPE;
     final MethodHandle FAST_RMS_NORM;
+    final MethodHandle FAST_LAYER_NORM;
     final MethodHandle FAST_ROPE;
     final MethodHandle FAST_SCALED_DOT_PRODUCT_ATTENTION;
     final MethodHandle QUANTIZED_MATMUL;
@@ -309,6 +311,9 @@ final class NativeSymbols {
         TAKE_ALONG_AXIS = link(lookup, "mlx_take_along_axis",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
                         FfmLayouts.HANDLE, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        TAKE_AXIS = link(lookup, "mlx_take_axis",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
         CONCATENATE_AXIS = link(lookup, "mlx_concatenate_axis",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
                         FfmLayouts.HANDLE, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
@@ -327,6 +332,10 @@ final class NativeSymbols {
         FAST_RMS_NORM = link(lookup, "mlx_fast_rms_norm",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
                         FfmLayouts.HANDLE, ValueLayout.JAVA_FLOAT, FfmLayouts.HANDLE));
+        FAST_LAYER_NORM = link(lookup, "mlx_fast_layer_norm",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
+                        FfmLayouts.HANDLE, FfmLayouts.HANDLE, ValueLayout.JAVA_FLOAT,
+                        FfmLayouts.HANDLE));
         FAST_ROPE = link(lookup, "mlx_fast_rope",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
                         ValueLayout.JAVA_INT, ValueLayout.JAVA_BOOLEAN, FfmLayouts.OPTIONAL_FLOAT,

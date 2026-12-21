@@ -450,9 +450,11 @@ public final class NativeArrayOps {
     //
     // The LLM subset shares a handful of call shapes, so a new operation is
     // the symbol plus one call:
-    //   unary    (res, a, stream)
-    //   binary   (res, a, b, stream)
-    //   axisInt  (res, a, axis, keepdims, stream)
+    //   unary        (res, a, stream)
+    //   binary       (res, a, b, stream)
+    //   axisInt      (res, a, axis, keepdims, stream)
+    //   binaryAxis   (res, a, b, axis, stream)
+    //   unaryTwoFloat(res, a, b, c, eps, stream)
     // ------------------------------------------------------------------
 
     /**
@@ -483,6 +485,46 @@ public final class NativeArrayOps {
                     NativeErrors.checkStatus(operation, status);
                     return null;
                 })));
+    }
+
+    /**
+     * Runs an operation with the signature {@code (res, a, b, axis, stream)}.
+     */
+    public static NativeHandle binaryAxis(
+            String operation, MethodHandle handle, NativeHandle a, NativeHandle b, int axis,
+            NativeHandle stream) {
+        return outCall(operation, NativeArrayOps::release, out ->
+                a.use(aCell -> b.use(bCell -> stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            handle, out, aCell, bCell, axis, streamCell);
+                    NativeErrors.checkStatus(operation, status);
+                    return null;
+                }))));
+    }
+
+    /**
+     * Runs an operation with the signature {@code (res, a, b, c, eps, stream)}.
+     *
+     * <p>{@code b} and {@code c} may be null: the C API spells an absent
+     * optional array as a zeroed handle cell, which is what a null handle
+     * becomes here.</p>
+     */
+    public static NativeHandle unaryTwoFloat(
+            String operation, MethodHandle handle, NativeHandle a, NativeHandle b, NativeHandle c,
+            float eps, NativeHandle stream) {
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment bCell = nullableHandle(temporary, b);
+            MemorySegment cCell = nullableHandle(temporary, c);
+            return outCall(operation, NativeArrayOps::release, out ->
+                    a.use(aCell -> stream.use(streamCell -> {
+                        NativeErrors.clear();
+                        int status = (int) NativeSymbols.invoke(
+                                handle, out, aCell, bCell, cCell, eps, streamCell);
+                        NativeErrors.checkStatus(operation, status);
+                        return null;
+                    })));
+        }
     }
 
     public static NativeHandle sigmoid(NativeHandle a, NativeHandle stream) {
@@ -536,6 +578,20 @@ public final class NativeArrayOps {
                     NativeErrors.checkStatus("mlx_take_along_axis", status);
                     return null;
                 }))));
+    }
+
+    /**
+     * Takes elements along one axis with {@code mlx_take_axis}.
+     *
+     * <p>The result has the shape of the indices followed by the remaining
+     * dimensions of the source, which is the shape an embedding lookup
+     * needs: a table of {@code (rows, width)} and indices of
+     * {@code (batch, length)} produce {@code (batch, length, width)}.</p>
+     */
+    public static NativeHandle takeAxis(
+            NativeHandle a, NativeHandle indices, int axis, NativeHandle stream) {
+        return binaryAxis("mlx_take_axis", NativeRuntime.symbols().TAKE_AXIS, a, indices, axis,
+                stream);
     }
 
     public static NativeHandle broadcastTo(NativeHandle a, int[] shape, NativeHandle stream) {
@@ -742,8 +798,24 @@ public final class NativeArrayOps {
     }
 
     /**
+     * Copies a handle into a fresh cell, or leaves the cell zeroed when the
+     * handle is null. A null {@code ctx} is how the MLX C API spells an
+     * absent optional array.
+     */
+    public static MemorySegment nullableHandle(Arena arena, NativeHandle handle) {
+        MemorySegment cell = arena.allocate(FfmLayouts.HANDLE);
+        if (handle != null) {
+            handle.use(value -> {
+                NativeHandle.copyHandle(value, cell);
+                return null;
+            });
+        }
+        return cell;
+    }
+
+    /**
      * Copies a Java shape into a native {@code int} array.
- */
+     */
     private static MemorySegment nativeShape(Arena arena, int[] shape) {
         long shapeBytes = Math.max(4L, (long) shape.length * Integer.BYTES);
         MemorySegment nativeShape = arena.allocate(shapeBytes, Integer.BYTES);
