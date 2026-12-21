@@ -46,12 +46,15 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 
 ## 当前映射
 
-`→` 右边是 `mlx4j-core` 的 Java API。所有操作都显式接收 `MlxStream`。
+`→` 右边是 `mlx4j-core` 的 Java API。Java 侧的入口是 `MlxSession`：它持有设备、
+该设备的默认流和它创建的全部原生对象；数组操作不再接收 stream 参数，调度流由数组
+所属的 session 提供。
 
 | C API | Java API |
 | --- | --- |
 | `mlx_set_error_handler` | 加载器内部安装的一次性 FFM 回调 |
 | `mlx_version` | `Mlx.runtimeVersion()`（诊断） |
+| `mlx_device_new_type` + `mlx_get_default_stream` | `MlxSession.cpu()` / `gpu()` / `of(type, index)` |
 | `mlx_dtype` 枚举（及文档中的 dtype 大小） | `DType` 与 `DType.byteSize()` |
 | `mlx_device_new_type` | `MlxDevice.of`、`cpu()`、`gpu()` |
 | `mlx_device_get_type` / `mlx_device_get_index` | `MlxDevice.type()` / `index()` |
@@ -66,8 +69,8 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_stream_get_device` / `mlx_stream_get_index` | `MlxStream.device()` / `index()` |
 | `mlx_stream_tostring` | `MlxStream.describe()` |
 | `mlx_stream_free` | `MlxStream.close()` |
-| `mlx_array_new_data` | `MlxArray.of`、`ofBytes` 和标量数组工厂 |
-| `mlx_array_new_bool` / `new_int` / `new_float` / `new_float64` / `new_complex` | `MlxArray.ofScalar(...)`、`ofComplex(...)` |
+| `mlx_array_new_data` | `MlxSession.array(dtype, shape, data)`、`MlxSession.floats/doubles/ints/longs/booleans` |
+| `mlx_array_new_bool` / `new_int` / `new_float` / `new_float64` / `new_complex` | `MlxSession.scalar(...)`、`MlxSession.complex(...)` |
 | `mlx_array_eval` | `MlxArray.eval()` |
 | `mlx_array_dtype` / `shape` / `ndim` / `size` / `nbytes` | 同名 Java 元数据方法 |
 | `mlx_array_itemsize` / `strides` / `dim` | `MlxArray.itemsize()` / `strides()` / `dim(int)` |
@@ -78,7 +81,7 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_array_free` | `MlxArray.close()` |
 | `mlx_contiguous` | `toByteArray` / `toFloatArray` 内部的行优先转换 |
 | `mlx_array_data_*`（14 个） | 读取字节时按 dtype 分派到对应访问器 |
-| `mlx_string_new_data` / `mlx_string_set` / `mlx_string_data` / `mlx_string_free` | `MlxString.of` / `copyFrom` / `value` / `close` |
+| `mlx_string_new_data` / `mlx_string_set` / `mlx_string_data` / `mlx_string_free` | `MlxSession.string` / `MlxString.copyFrom` / `value` / `close` |
 | `mlx_vector_array_*`、`mlx_vector_vector_array_*`、`mlx_vector_int_*`、`mlx_vector_string_*`（44 个） | `MlxArrayVector`、`MlxArrayVectorVector`、`MlxIntVector`、`MlxStringVector`，每类型 11 个操作全部公开 |
 | `mlx_map_string_to_array_*` / `mlx_map_string_to_string_*`（16 个） | `MlxStringArrayMap`、`MlxStringStringMap`（`put`/`find`/`copyFrom`/`entries` 迭代快照）；safetensors IO 仍走内部路径 |
 | `mlx_optional_int` / `mlx_optional_float` / `mlx_optional_dtype` | `MlxOptionalInt` / `MlxOptionalFloat` / `MlxOptionalDType` 与 `NativeOptionals` 编解码 |
@@ -90,15 +93,18 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_matmul` | `MlxArray.matmul` |
 | `mlx_reshape` | `MlxArray.reshape` |
 | `mlx_transpose` | `MlxArray.transpose` |
-| `mlx_sum` | `MlxArray.sum(stream)`、`sum(keepDims, stream)` |
-| `mlx_sum_axis` | `MlxArray.sum(axis, keepDims, stream)` |
-| `mlx_softmax` | `MlxArray.softmax(stream)`，全部轴 |
-| `mlx_softmax_axis` | `MlxArray.softmax(axis, stream)` |
-| `mlx_load` / `mlx_save` | `MlxIO.load(Path, MlxStream)` / `MlxIO.save(Path, MlxArray)`（NPY 单数组） |
-| `mlx_load_safetensors` | `MlxIO.loadSafetensors` 返回 `MlxSafetensors` |
-| `mlx_save_safetensors` | `MlxIO.saveSafetensors` |
+| `mlx_sum` | `MlxArray.sum()`、`sum(keepDims)` |
+| `mlx_sum_axis` | `MlxArray.sum(axis, keepDims)` |
+| `mlx_softmax` | `MlxArray.softmax()`，全部轴 |
+| `mlx_softmax_axis` | `MlxArray.softmax(axis)` |
+| `mlx_zeros` / `mlx_ones` | `MlxSession.zeros(...)` / `ones(...)` |
+| `mlx_full` | `MlxSession.full(shape, value)` |
+| `mlx_arange` / `mlx_linspace` | `MlxSession.arange(...)` / `linspace(...)` |
+| `mlx_load` / `mlx_save` | `MlxSession.load(Path)` / `save(Path, MlxArray)`（NPY 单数组） |
+| `mlx_load_safetensors` | `MlxSession.loadSafetensors` 返回 `MlxSafetensors` |
+| `mlx_save_safetensors` | `MlxSession.saveSafetensors` |
 
-当前共绑定 156 个 `mlx_*` 符号，全部在固定的 `libmlxc.dylib` 中导出；公共头文件共 575 个
+当前共绑定 161 个 `mlx_*` 符号，全部在固定的 `libmlxc.dylib` 中导出；公共头文件共 575 个
 `mlx_*` 声明。
 
 ### 明确不绑定的入口（deferred）
@@ -108,7 +114,7 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
 | `mlx_array_new`、`mlx_string_new`、`mlx_device_new`、`mlx_device_set`、`mlx_stream_new`、`mlx_stream_set` | 空句柄 + 赋值是 C 层实现工具；`mlx_string_new` 返回 null-ctx 句柄，必须先 `set` 才能读 |
 | `mlx_array_set`、`mlx_array_set_*`（9 个） | 保持 `MlxArray` 不可变句柄模型 |
 | `mlx_array_new_float32`、`mlx_array_new_double` | 头文件标注与 `mlx_array_new_float` / `mlx_array_new_float64` 相同，由已绑定入口覆盖 |
-| `mlx_set_default_device`、`mlx_set_default_stream` | 进程级可变默认值会造成隐式全局状态；本 API 强制显式 stream/device |
+| `mlx_set_default_device`、`mlx_set_default_stream` | 进程级可变默认值会造成隐式全局状态；本 API 用显式的 `MlxSession` 表达执行上下文，不改 MLX 的全局默认值 |
 | `mlx_stream_new_device` | 固定 MLX 0.30.1 调度器无法回收新建 stream 的调度条目与线程 |
 
 本切片尚未绑定 `mlx_load_reader`、`mlx_save_writer`、
@@ -131,6 +137,24 @@ Java 的 `FfmLayouts.HANDLE` 因而是一个指针大小的结构布局。C 函�
    覆盖原错误。
 5. `cleaner` 仅为漏掉 `close()` 的兜底；不应依赖 GC 决定原生资源何时释放。
 
+## 会话作用域规则
+
+6. **会话即作用域。** `MlxSession` 登记它创建的每一个原生句柄（数组、容器、字符串）。
+   `close()` 的顺序是：标记 session 已关闭 → 同步该 session 的流 → 按创建的逆序释放
+   全部登记句柄 → 释放 session 自持的流和设备。单个失败不会中断其余释放；首个
+   异常抛出，其余作为 suppressed 挂在其上。
+7. **流解析。** 数组操作调度到接收者所属 session 的流。二元操作数来自其他 session
+   时：**同一设备**（kind 与 index 都相同）则允许（按接收者的 session 执行，结果归
+   接收者），否则抛 `IllegalArgumentException`，且在任何原生调用之前。
+8. **session 的 Cleaner。** session 注册自己的 `Cleaner`，在 session 不可达时执行
+   与 `close()` 相同的释放流程，但**不**同步流（Cleaner 线程没有 Java 调用方可以
+   接收异步错误，因此异步 MLX 错误在这种路径上会被丢弃；显式 `close()` 才会浮现
+   它们）。数组强引用其 session，因此"数组仍被用户持有 ⇒ session 仍可达 ⇒ 不会
+   被提前释放"。
+9. **锁序。** 登记表的锁与进程级生命周期锁**两个方向都不嵌套**：登记表方法只在
+   锁内增删或快照，句柄释放在锁外进行；反过来，登记也一律发生在原生调用的
+   `use(...)` 块返回之后，避免在持有生命周期锁时去拿登记表锁。
+
 本切片有意不绑定 `mlx_stream_new_device`。固定 MLX 0.30.1 的调度器不能移除
 新注册的 stream 调度条目；CPU 流还会留下一个存活线程。`mlx_stream_free` 只删除
 C API 的包装值，无法回收这些调度资源。因此 M1 使用
@@ -139,19 +163,30 @@ C API 的包装值，无法回收这些调度资源。因此 M1 使用
 
 ## M1 容器与补全层的附加规则
 
-6. **向量与映射的所有权。** 写入容器（`new_data`/`new_value`/`append_*`/`set*`/
+10. **向量与映射的所有权。** 写入容器（`new_data`/`new_value`/`append_*`/`set*`/
    `insert`）会把 MLX 值拷入容器，源句柄可随后关闭；读取（`get`/迭代器）返回新的
    拥有型句柄，调用方负责关闭。`mlx_vector_string_get` 与 map 迭代器返回的是**借用**
    指针，Java 在句柄生命周期锁内立即拷贝成 Java 字符串。
-7. **缺键与越界。** `mlx_map_*_get` 缺键时返回状态 2，Java 映射为 `Optional.empty()`，
+11. **缺键与越界。** `mlx_map_*_get` 缺键时返回状态 2，Java 映射为 `Optional.empty()`，
    不视为错误；vector 的 `get` 使用 `.at()`，越界返回状态 1 并抛
    `MlxNativeException`。
-8. **可选类型。** `mlx_optional_int/float/dtype` 是按值传递的 C 结构（`value` +
+12. **可选类型。** `mlx_optional_int/float/dtype` 是按值传递的 C 结构（`value` +
    `has_value`，对齐后 8 字节）。`NativeOptionals` 负责编解码；M1 只验证布局与往返，
    按值传参的原生行为随 M2.1 第一个带 optional 参数的 op 一起验证。
-9. **内存统计与限制。** `MlxMemory` 的 9 个入口读写**进程级**分配器状态，不持有句柄，
+13. **内存统计与限制。** `MlxMemory` 的 9 个入口读写**进程级**分配器状态，不持有句柄，
    同样在生命周期锁内串行执行。三个 setter 把旧值写入输出参数并返回，Java 直接返回该
    旧值，便于调用方恢复；负数入参在进入原生层前抛 `IllegalArgumentException`。
+
+## 新增 op 的落地模板
+
+每个新 op 按四步交付，四步都以 session 为中心：
+
+1. **绑定**：在 `internal/NativeSymbols` 链接 C 符号，在 `internal/NativeArrayOps`
+   （或对应模块的 `Native*Ops`）写出 downcall，沿用 `outCall`/`valueCall` 的所有权模板。
+2. **公开 Java API**：实例方法放在 `MlxArray`（接收者自带 session），创建型 op 放在
+   `MlxSession`。**方法签名里不再出现 stream 参数。**
+3. **测试**：CPU/GPU 各一个数值用例，加上广播/形状/参数边界用例。
+4. **映射表**：把 C 入口补进本文件的映射表，并更新符号计数。
 
 ## 更新规则
 

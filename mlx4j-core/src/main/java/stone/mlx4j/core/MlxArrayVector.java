@@ -20,61 +20,74 @@ import java.util.Objects;
  * the source {@link MlxArray} handles may be closed afterwards. Elements
  * returned by {@link #get(long)} and {@link #toList()} are new owning handles
  * that stay valid after this vector is closed; the caller must close them.</p>
+ *
+ * <p>A vector belongs to the {@link MlxSession} that created it and is
+ * released when that session is closed.</p>
  */
 public final class MlxArrayVector implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    MlxArrayVector(NativeHandle handle) {
+    MlxArrayVector(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
     /**
      * Creates an empty vector with {@code mlx_vector_array_new}.
      *
+     * @param session the session that owns the vector
      * @return a new empty vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVector empty() {
-        return new MlxArrayVector(NativeVectorOps.newArrayVector());
+    static MlxArrayVector empty(MlxSession session) {
+        return new MlxArrayVector(session,
+                session.registerHandle(NativeVectorOps.newArrayVector()));
     }
 
     /**
      * Creates a vector holding copies of the given arrays with
      * {@code mlx_vector_array_new_data}.
      *
+     * @param session the session that owns the vector
      * @param arrays the arrays to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVector of(MlxArray... arrays) {
+    static MlxArrayVector of(MlxSession session, MlxArray... arrays) {
         Objects.requireNonNull(arrays, "arrays");
-        return new MlxArrayVector(NativeVectorOps.newArrayVector(handles(List.of(arrays))));
+        return new MlxArrayVector(session,
+                session.registerHandle(NativeVectorOps.newArrayVector(handles(List.of(arrays)))));
     }
 
     /**
      * Creates a vector holding copies of the given arrays with
      * {@code mlx_vector_array_new_data}.
      *
+     * @param session the session that owns the vector
      * @param arrays the arrays to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVector from(List<MlxArray> arrays) {
+    static MlxArrayVector from(MlxSession session, List<MlxArray> arrays) {
         Objects.requireNonNull(arrays, "arrays");
-        return new MlxArrayVector(NativeVectorOps.newArrayVector(handles(arrays)));
+        return new MlxArrayVector(session,
+                session.registerHandle(NativeVectorOps.newArrayVector(handles(arrays))));
     }
 
     /**
      * Creates a vector holding a copy of exactly one array with
      * {@code mlx_vector_array_new_value}.
      *
+     * @param session the session that owns the vector
      * @param array the array to copy
      * @return a new single-element vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVector ofValue(MlxArray array) {
+    static MlxArrayVector ofValue(MlxSession session, MlxArray array) {
         Objects.requireNonNull(array, "array");
-        return new MlxArrayVector(NativeVectorOps.newArrayVectorValue(array.handle()));
+        return new MlxArrayVector(session,
+                session.registerHandle(NativeVectorOps.newArrayVectorValue(array.handle())));
     }
 
     /**
@@ -87,7 +100,7 @@ public final class MlxArrayVector implements AutoCloseable {
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
     public MlxArray get(long index) {
-        return MlxArray.wrap(NativeVectorOps.arrayVectorGet(handle, index));
+        return session.adopt(NativeVectorOps.arrayVectorGet(handle, index));
     }
 
     /**
@@ -198,7 +211,11 @@ public final class MlxArrayVector implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 
     NativeHandle handle() {

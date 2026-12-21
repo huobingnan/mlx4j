@@ -5,8 +5,8 @@ import stone.mlx4j.core.DeviceType;
 import stone.mlx4j.core.Mlx;
 import stone.mlx4j.core.MlxArray;
 import stone.mlx4j.core.MlxDevice;
-import stone.mlx4j.core.MlxIO;
 import stone.mlx4j.core.MlxSafetensors;
+import stone.mlx4j.core.MlxSession;
 import stone.mlx4j.core.MlxStream;
 
 import java.io.IOException;
@@ -61,6 +61,7 @@ public final class RuntimeCheck {
         failures += check("device metadata and default streams", RuntimeCheck::checkDevices);
         failures += check("all dtype byte round-trips", RuntimeCheck::checkDtypes);
         failures += check("safetensors file round-trip", RuntimeCheck::checkSafetensorsRoundTrip);
+        failures += check("session scope releases its values", RuntimeCheck::checkSessionScope);
 
         if (failures == 0) {
             System.out.println("All checks passed.");
@@ -83,29 +84,28 @@ public final class RuntimeCheck {
     }
 
     private static void checkCpuGraph() {
-        try (MlxStream stream = MlxStream.cpu()) {
-            checkSoftmaxGraph(stream);
+        try (MlxSession session = MlxSession.cpu()) {
+            checkSoftmaxGraph(session);
         }
     }
 
     private static void checkGpuGraph() {
-        try (MlxStream stream = MlxStream.gpu()) {
-            checkSoftmaxGraph(stream);
+        try (MlxSession session = MlxSession.gpu()) {
+            checkSoftmaxGraph(session);
         }
     }
 
-    private static void checkSoftmaxGraph(MlxStream stream) {
-        try (MlxArray x = MlxArray.ofFloats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
-             MlxArray w = MlxArray.ofFloats(
-                     new int[] {3, 2}, new float[] {0.5f, -0.5f, 1, 0.25f, -1, 2});
-             MlxArray bias = MlxArray.ofFloats(new int[] {2}, new float[] {0.25f, -0.5f});
-             MlxArray product = x.matmul(w, stream);
-             MlxArray logits = product.add(bias, stream);
-             MlxArray probabilities = logits.softmax(-1, stream)) {
-            float[] actual = probabilities.toFloatArray(stream);
-            float[] expected = rowSoftmax(rowLogits());
-            assertClose(expected, actual);
-        }
+    private static void checkSoftmaxGraph(MlxSession session) {
+        MlxArray x = session.floats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
+        MlxArray w = session.floats(
+                new int[] {3, 2}, new float[] {0.5f, -0.5f, 1, 0.25f, -1, 2});
+        MlxArray bias = session.floats(new int[] {2}, new float[] {0.25f, -0.5f});
+        MlxArray product = x.matmul(w);
+        MlxArray logits = product.add(bias);
+        MlxArray probabilities = logits.softmax(-1);
+        float[] actual = probabilities.toFloatArray();
+        float[] expected = rowSoftmax(rowLogits());
+        assertClose(expected, actual);
     }
 
     private static void checkDevices() {
@@ -125,7 +125,7 @@ public final class RuntimeCheck {
     }
 
     private static void checkDtypes() {
-        try (MlxStream stream = MlxStream.cpu()) {
+        try (MlxSession session = MlxSession.cpu()) {
             for (DType dtype : DType.values()) {
                 byte[] expected = new byte[2 * dtype.byteSize()];
                 for (int index = 0; index < expected.length; index++) {
@@ -135,14 +135,13 @@ public final class RuntimeCheck {
                     expected[0] = 0;
                     expected[1] = 1;
                 }
-                try (MlxArray array = MlxArray.of(
-                        dtype, new int[] {2}, MemorySegment.ofArray(expected))) {
-                    if (array.dtype() != dtype) {
-                        throw new AssertionError("dtype changed: " + dtype);
-                    }
-                    if (!Arrays.equals(expected, array.toByteArray(stream))) {
-                        throw new AssertionError("byte round-trip failed for " + dtype);
-                    }
+                MlxArray array = session.array(
+                        dtype, new int[] {2}, MemorySegment.ofArray(expected));
+                if (array.dtype() != dtype) {
+                    throw new AssertionError("dtype changed: " + dtype);
+                }
+                if (!Arrays.equals(expected, array.toByteArray())) {
+                    throw new AssertionError("byte round-trip failed for " + dtype);
                 }
             }
         }
@@ -152,17 +151,17 @@ public final class RuntimeCheck {
         Path file = null;
         try {
             file = Files.createTempFile("mlx4j-runtime-check-", ".safetensors");
-            try (MlxStream stream = MlxStream.cpu();
-                 MlxArray left = MlxArray.ofFloats(new int[] {2}, new float[] {1, 2});
-                 MlxArray right = MlxArray.ofFloats(new int[] {2}, new float[] {3, 4})) {
+            try (MlxSession session = MlxSession.cpu()) {
+                MlxArray left = session.floats(new int[] {2}, new float[] {1, 2});
+                MlxArray right = session.floats(new int[] {2}, new float[] {3, 4});
                 Map<String, String> metadata = Map.of("probe", "runtime-check");
-                MlxIO.saveSafetensors(file, Map.of("left", left, "right", right), metadata);
-                try (MlxSafetensors archive = MlxIO.loadSafetensors(file, stream)) {
+                session.saveSafetensors(file, Map.of("left", left, "right", right), metadata);
+                try (MlxSafetensors archive = session.loadSafetensors(file)) {
                     if (!metadata.equals(archive.metadata())) {
                         throw new AssertionError("metadata mismatch: " + archive.metadata());
                     }
-                    assertClose(new float[] {1, 2}, archive.array("left").toFloatArray(stream));
-                    assertClose(new float[] {3, 4}, archive.array("right").toFloatArray(stream));
+                    assertClose(new float[] {1, 2}, archive.array("left").toFloatArray());
+                    assertClose(new float[] {3, 4}, archive.array("right").toFloatArray());
                 }
             }
         } catch (IOException exception) {
@@ -175,6 +174,21 @@ public final class RuntimeCheck {
                     // Best-effort deletion of the probe file.
                 }
             }
+        }
+    }
+
+    private static void checkSessionScope() {
+        MlxSession session = MlxSession.cpu();
+        MlxArray array = session.floats(new int[] {2}, new float[] {1, 2});
+        session.close();
+        if (!array.isClosed()) {
+            throw new AssertionError("the session did not release its array");
+        }
+        try {
+            session.floats(new int[] {1}, new float[] {1});
+            throw new AssertionError("a closed session still accepted a new array");
+        } catch (IllegalStateException expected) {
+            // The closed session rejects new work.
         }
     }
 

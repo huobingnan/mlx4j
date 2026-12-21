@@ -10,7 +10,9 @@
   `MlxArray` 核心、10 个基础 ops、NPY/safetensors 路径 IO、safetensors 所需 map 的内部绑定。
 - **M1（容器与补全层）已完成**：Array/Device/Stream/String 剩余入口、全部 Vectors、
   公开 Maps、Optionals、Memory。
-- 当前共绑定 **156 个** `mlx_*` 符号（含 14 个 `mlx_array_data_*` 与 14 个
+- **Java 侧入口为 `MlxSession`**：设备 + 默认流的执行上下文，也是登记全部原生对象的
+  生命周期作用域。数组 op 不再接收 stream 参数。
+- 当前共绑定 **161 个** `mlx_*` 符号（含 14 个 `mlx_array_data_*` 与 14 个
   `mlx_array_item_*` 分派函数）。
 - 公共头文件中共 **575 个** `mlx_*` 函数声明，覆盖率约 **27%**。
 
@@ -42,7 +44,7 @@
 | Maps | map.html | 16 | ✅ 16 | M1 | 公开 `MlxStringArrayMap`、`MlxStringStringMap`（put/find/copyFrom/entries 迭代快照） | P0 |
 | Optionals | optional.html | 0（类型） | ✅ 3 类型 | M1 | `MlxOptionalInt/Float/DType` 值类型；按值传参 ABI 验证在 M2.1 | P0 |
 | Memory | memory.h | 9 | ✅ 9 | M1 | `MlxMemory`：active/cache/peak/limit 读取、clear/reset、三个返回旧值的 setter | P1 |
-| Operations | ops.html | 231 | 🚧 10 | M2.1–M2.5 | `MlxArray` 实例方法 + `MlxOps` 工具类，分五批交付 | P0 |
+| Operations | ops.html | 231 | 🚧 15 | M2.1–M2.5 | `MlxArray` 实例方法 + `MlxSession` 创建型 op，分五批交付 | P0 |
 | Random | random.html | 19 | ⏳ 0 | M3 | `MlxRandom`：key/split/seed 与全部采样函数 | P0 |
 | Linear Algebra | linalg.html | 19 | ⏳ 0 | M4 | `MlxLinalg` | P1 |
 | FFT | fft.html | 14 | ⏳ 0 | M4 | `MlxFft` | P1 |
@@ -73,7 +75,7 @@
 ### M1 容器与补全层（P0，已完成）
 
 交付：Array/Device/Stream/String 剩余入口、全部 Vectors、公开 Maps、Optionals、
-Memory 统计。
+Memory 统计，以及以 `MlxSession` 为入口的执行上下文与生命周期作用域。
 
 依赖原因：
 - `mlx_split`、`mlx_unflatten` 等多输出 ops 返回 `mlx_vector_array`，没有 vector 层无法绑定；
@@ -87,7 +89,7 @@ Memory 统计。
   替换、关闭后使用均有测试。
 - `Memory` 9 个入口全部绑定并公开（setter 返回旧值），数值语义有原生测试。
 - CPU/GPU 在元数据、连续性、惰性求值、标量 item 与容器读值上结果一致。
-- 绑定符号 147 → **156**；测试 13 + 25 → **17 单元 + 56 集成**，全部通过。
+- 绑定符号 147 → **161**；测试 13 + 25 → **19 单元 + 68 集成**，全部通过。
 - 暂缓入口（Array 12、Device 3、Stream 4、String 1）及理由见 `PLAN.md` 6.2。
 - 未完成项：optional 类型的**按值传参**原生验证，随 M2.1 第一个带 optional 参数的 op 落地。
 
@@ -101,7 +103,8 @@ Memory 统计。
 | M2.4 | 归约与累计：max/min/arg* /var/std/prod/cumsum/logsumexp/topk/sort | 采样与统计 |
 | M2.5 | matmul/addmm/卷积/池化/上采样、激活函数、量化与反量化 | LLM 权重与 TTS/ASR 需要 |
 
-验收：`MlxOps` + `MlxArray` 方法全覆盖；每个 op 至少一个 CPU/GPU 数值测试和广播边界测试；
+验收：`MlxArray` 实例方法（接收者自带 session）+ `MlxSession` 创建型 op 全覆盖，方法
+签名里不出现 stream 参数；每个 op 至少一个 CPU/GPU 数值测试和广播边界测试；
 参数化生成 optional/axes/vector 参数的 ABI 测试。
 
 ### M3 Random（P0）

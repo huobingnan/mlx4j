@@ -21,61 +21,74 @@ import java.util.Objects;
  * afterwards. Elements returned by {@link #get(long)} and {@link #toList()}
  * are new owning inner vectors that stay valid after this vector is closed; the
  * caller must close them.</p>
+ *
+ * <p>A vector belongs to the {@link MlxSession} that created it and is
+ * released when that session is closed.</p>
  */
 public final class MlxArrayVectorVector implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxArrayVectorVector(NativeHandle handle) {
+    MlxArrayVectorVector(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
     /**
      * Creates an empty vector with {@code mlx_vector_vector_array_new}.
      *
+     * @param session the session that owns the vector
      * @return a new empty vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVectorVector empty() {
-        return new MlxArrayVectorVector(NativeVectorOps.newVectorVector());
+    static MlxArrayVectorVector empty(MlxSession session) {
+        return new MlxArrayVectorVector(session,
+                session.registerHandle(NativeVectorOps.newVectorVector()));
     }
 
     /**
      * Creates a vector holding copies of the given inner vectors with
      * {@code mlx_vector_vector_array_new_data}.
      *
+     * @param session the session that owns the vector
      * @param vectors the inner vectors to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVectorVector of(MlxArrayVector... vectors) {
+    static MlxArrayVectorVector of(MlxSession session, MlxArrayVector... vectors) {
         Objects.requireNonNull(vectors, "vectors");
-        return new MlxArrayVectorVector(NativeVectorOps.newVectorVector(handles(List.of(vectors))));
+        return new MlxArrayVectorVector(session,
+                session.registerHandle(NativeVectorOps.newVectorVector(handles(List.of(vectors)))));
     }
 
     /**
      * Creates a vector holding copies of the given inner vectors with
      * {@code mlx_vector_vector_array_new_data}.
      *
+     * @param session the session that owns the vector
      * @param vectors the inner vectors to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVectorVector from(List<MlxArrayVector> vectors) {
+    static MlxArrayVectorVector from(MlxSession session, List<MlxArrayVector> vectors) {
         Objects.requireNonNull(vectors, "vectors");
-        return new MlxArrayVectorVector(NativeVectorOps.newVectorVector(handles(vectors)));
+        return new MlxArrayVectorVector(session,
+                session.registerHandle(NativeVectorOps.newVectorVector(handles(vectors))));
     }
 
     /**
      * Creates a vector holding a copy of exactly one inner vector with
      * {@code mlx_vector_vector_array_new_value}.
      *
+     * @param session the session that owns the vector
      * @param vector the inner vector to copy
      * @return a new single-element vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxArrayVectorVector ofValue(MlxArrayVector vector) {
+    static MlxArrayVectorVector ofValue(MlxSession session, MlxArrayVector vector) {
         Objects.requireNonNull(vector, "vector");
-        return new MlxArrayVectorVector(NativeVectorOps.newVectorVectorValue(vector.handle()));
+        return new MlxArrayVectorVector(session,
+                session.registerHandle(NativeVectorOps.newVectorVectorValue(vector.handle())));
     }
 
     /**
@@ -88,7 +101,8 @@ public final class MlxArrayVectorVector implements AutoCloseable {
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
     public MlxArrayVector get(long index) {
-        return new MlxArrayVector(NativeVectorOps.vectorVectorGet(handle, index));
+        return new MlxArrayVector(session,
+                session.registerHandle(NativeVectorOps.vectorVectorGet(handle, index)));
     }
 
     /**
@@ -201,7 +215,11 @@ public final class MlxArrayVectorVector implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 
     NativeHandle handle() {

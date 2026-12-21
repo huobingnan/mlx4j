@@ -9,22 +9,29 @@ import java.util.Optional;
 
 /**
  * An owning wrapper for MLX's string-to-string map.
+ *
+ * <p>A map belongs to the {@link MlxSession} that created it and is released
+ * when that session is closed.</p>
  */
 public final class MlxStringStringMap implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxStringStringMap(NativeHandle handle) {
+    MlxStringStringMap(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
     /**
      * Creates an empty map with {@code mlx_map_string_to_string_new}.
      *
+     * @param session the session that owns the map
      * @return a new empty map
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/map.html">MLX C 0.4.1: Map</a>
      */
-    public static MlxStringStringMap empty() {
-        return new MlxStringStringMap(NativeMapOps.newStringMapHandle());
+    static MlxStringStringMap empty(MlxSession session) {
+        return new MlxStringStringMap(session,
+                session.registerHandle(NativeMapOps.newStringMapHandle()));
     }
 
     /**
@@ -85,6 +92,10 @@ public final class MlxStringStringMap implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 }

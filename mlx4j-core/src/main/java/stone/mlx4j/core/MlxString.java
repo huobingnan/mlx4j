@@ -16,14 +16,19 @@ import java.util.Objects;
  *
  * <p>The documented {@code mlx_string_new} entry point is deliberately not
  * bound: it returns an empty handle with a null context, which only becomes
- * usable after a {@code mlx_string_set} call. {@link #of(String)} plus
+ * usable after a {@code mlx_string_set} call. {@link MlxSession#string(String)} plus
  * {@link #copyFrom(MlxString)} cover construction and assignment without
  * exposing that C-level placeholder.</p>
+ *
+ * <p>A string belongs to the {@link MlxSession} that created it and is
+ * released when that session is closed.</p>
  */
 public final class MlxString implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxString(NativeHandle handle) {
+    MlxString(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
@@ -31,14 +36,15 @@ public final class MlxString implements AutoCloseable {
      * Creates an owning copy of a Java string with
      * {@code mlx_string_new_data}.
      *
+     * @param session the session that owns the string
      * @param value the text to copy; it must not contain NUL
      * @return a new string handle
      * @throws IllegalArgumentException if {@code value} contains NUL
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/string.html">MLX C 0.4.1: String</a>
      */
-    public static MlxString of(String value) {
+    static MlxString of(MlxSession session, String value) {
         Objects.requireNonNull(value, "value");
-        return new MlxString(NativeStringOps.of(value));
+        return new MlxString(session, session.registerHandle(NativeStringOps.of(value)));
     }
 
     /**
@@ -81,6 +87,10 @@ public final class MlxString implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 }

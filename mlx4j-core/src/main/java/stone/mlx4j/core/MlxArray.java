@@ -20,188 +20,38 @@ import java.util.Objects;
  *
  * <p>An instance owns one native value. Operations return new arrays and
  * never mutate their inputs. The array is lazy: call {@link #eval()} or a
- * data-reading method to force evaluation. All operations take an explicit
- * stream. A process-wide lifecycle guard serializes Java-initiated native
- * calls, so sharing handles across threads is safe and never races with
+ * data-reading method to force evaluation.</p>
+ *
+ * <p><strong>Execution context.</strong> Every array belongs to the
+ * {@link MlxSession} that created it. Operations schedule on that session's
+ * stream, so no stream argument appears in the Java API. Combining arrays
+ * that live on different devices is rejected with
+ * {@link IllegalArgumentException} before any native call.</p>
+ *
+ * <p><strong>Ownership.</strong> The array is released when its session is
+ * closed. It may also be closed earlier; closing twice is harmless. A
+ * process-wide lifecycle guard serializes Java-initiated native calls, so
+ * sharing handles across threads is safe and never races with
  * {@link #close()}. This is not a promise of parallel native execution; the
  * documented MLX C API does not guarantee concurrent graph evaluation. Later
- * calls after close fail with {@link IllegalStateException}. Closing is
- * idempotent.</p>
+ * calls after close fail with {@link IllegalStateException}.</p>
  */
 public final class MlxArray implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxArray(NativeHandle handle) {
-        this.handle = handle;
-    }
-
-    static MlxArray wrap(NativeHandle handle) {
-        return new MlxArray(handle);
-    }
-
-    NativeHandle handle() {
-        return handle;
+    MlxArray(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
+        this.handle = Objects.requireNonNull(handle, "handle");
     }
 
     /**
-     * Creates an array by copying exactly {@code data.byteSize()} bytes using
-     * C {@code mlx_array_new_data}.
+     * Returns the session that owns this array.
      *
-     * @param dtype the element type
-     * @param shape dimensions with a product matching the data byte count
-     * @param data bytes in native byte order
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     * @return the owning session
      */
-    public static MlxArray of(DType dtype, int[] shape, MemorySegment data) {
-        return new MlxArray(NativeArrayOps.fromData(dtype, shape, data));
-    }
-
-    /**
-     * Creates an array from raw bytes in native byte order via
-     * {@code mlx_array_new_data}.
-     *
-     * @param dtype the element type
-     * @param shape the dimensions
-     * @param data raw data in native byte order
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofBytes(DType dtype, int[] shape, byte[] data) {
-        Objects.requireNonNull(data, "data");
-        return new MlxArray(NativeArrayOps.fromData(
-                dtype, shape, MemorySegment.ofArray(data)));
-    }
-
-    /**
-     * Creates a FLOAT32 array from Java floats via {@code mlx_array_new_data}.
-     *
-     * @param shape the dimensions
-     * @param data the values to copy
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofFloats(int[] shape, float[] data) {
-        Objects.requireNonNull(data, "data");
-        return new MlxArray(NativeArrayOps.fromData(
-                DType.FLOAT32, shape, MemorySegment.ofArray(data)));
-    }
-
-    /**
-     * Creates a FLOAT64 array from Java doubles via {@code mlx_array_new_data}.
-     *
-     * @param shape the dimensions
-     * @param data the values to copy
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofDoubles(int[] shape, double[] data) {
-        Objects.requireNonNull(data, "data");
-        return new MlxArray(NativeArrayOps.fromData(
-                DType.FLOAT64, shape, MemorySegment.ofArray(data)));
-    }
-
-    /**
-     * Creates an INT32 array from Java ints via {@code mlx_array_new_data}.
-     *
-     * @param shape the dimensions
-     * @param data the values to copy
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofInts(int[] shape, int[] data) {
-        Objects.requireNonNull(data, "data");
-        return new MlxArray(NativeArrayOps.fromData(
-                DType.INT32, shape, MemorySegment.ofArray(data)));
-    }
-
-    /**
-     * Creates an INT64 array from Java longs via {@code mlx_array_new_data}.
-     *
-     * @param shape the dimensions
-     * @param data the values to copy
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofLongs(int[] shape, long[] data) {
-        Objects.requireNonNull(data, "data");
-        return new MlxArray(NativeArrayOps.fromData(
-                DType.INT64, shape, MemorySegment.ofArray(data)));
-    }
-
-    /**
-     * Creates a BOOL array from Java booleans via {@code mlx_array_new_data}.
-     *
-     * @param shape the dimensions
-     * @param data the values to copy
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofBooleans(int[] shape, boolean[] data) {
-        Objects.requireNonNull(data, "data");
-        byte[] bytes = new byte[data.length];
-        for (int index = 0; index < data.length; index++) {
-            bytes[index] = (byte) (data[index] ? 1 : 0);
-        }
-        return new MlxArray(NativeArrayOps.fromData(DType.BOOL, shape, MemorySegment.ofArray(bytes)));
-    }
-
-    /**
-     * Creates a zero-dimensional BOOL scalar with {@code mlx_array_new_bool}.
-     *
-     * @param value the scalar value
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofScalar(boolean value) {
-        return new MlxArray(NativeArrayOps.newBool(value));
-    }
-
-    /**
-     * Creates a zero-dimensional INT32 scalar with {@code mlx_array_new_int}.
-     *
-     * @param value the scalar value
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofScalar(int value) {
-        return new MlxArray(NativeArrayOps.newInt(value));
-    }
-
-    /**
-     * Creates a zero-dimensional FLOAT32 scalar with {@code mlx_array_new_float}.
-     *
-     * @param value the scalar value
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofScalar(float value) {
-        return new MlxArray(NativeArrayOps.newFloat(value));
-    }
-
-    /**
-     * Creates a zero-dimensional FLOAT64 scalar with
-     * {@code mlx_array_new_float64}.
-     *
-     * @param value the scalar value
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofScalar(double value) {
-        return new MlxArray(NativeArrayOps.newFloat64(value));
-    }
-
-    /**
-     * Creates a zero-dimensional COMPLEX64 scalar with
-     * {@code mlx_array_new_complex}.
-     *
-     * @param real the real part
-     * @param imaginary the imaginary part
-     * @return a new owning array handle
-     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
-     */
-    public static MlxArray ofComplex(float real, float imaginary) {
-        return new MlxArray(NativeArrayOps.newComplex(real, imaginary));
+    public MlxSession session() {
+        return session;
     }
 
     /**
@@ -506,11 +356,11 @@ public final class MlxArray implements AutoCloseable {
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
      */
     public float[] itemComplex64() {
-        java.nio.ByteBuffer buffer = bytes(13, "mlx_array_item_complex64");
+        ByteBuffer buffer = bytes(13, "mlx_array_item_complex64");
         return new float[] {buffer.getFloat(), buffer.getFloat()};
     }
 
-    private java.nio.ByteBuffer bytes(int itemIndex, String operation) {
+    private ByteBuffer bytes(int itemIndex, String operation) {
         return ByteBuffer.wrap(NativeArrayOps.itemBytes(handle, itemIndex, operation))
                 .order(ByteOrder.nativeOrder());
     }
@@ -530,14 +380,13 @@ public final class MlxArray implements AutoCloseable {
      * Adds another array with C {@code mlx_add}, including MLX broadcasting.
      *
      * @param other the right-hand operand
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray add(MlxArray other, MlxStream stream) {
-        Objects.requireNonNull(other, "other");
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.add(handle, other.handle, stream.handle()));
+    public MlxArray add(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.add(handle, other.handle, session.streamHandle()));
     }
 
     /**
@@ -545,41 +394,37 @@ public final class MlxArray implements AutoCloseable {
      * broadcasting.
      *
      * @param other the right-hand operand
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray multiply(MlxArray other, MlxStream stream) {
-        Objects.requireNonNull(other, "other");
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.multiply(handle, other.handle, stream.handle()));
+    public MlxArray multiply(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.multiply(handle, other.handle, session.streamHandle()));
     }
 
     /**
      * Matrix-multiplies with C {@code mlx_matmul}.
      *
      * @param other the right-hand operand
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
+     * @throws IllegalArgumentException if the operands live on different devices
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray matmul(MlxArray other, MlxStream stream) {
-        Objects.requireNonNull(other, "other");
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.matmul(handle, other.handle, stream.handle()));
+    public MlxArray matmul(MlxArray other) {
+        session.requireCompatible(other);
+        return session.adopt(NativeArrayOps.matmul(handle, other.handle, session.streamHandle()));
     }
 
     /**
      * Reshapes the array with C {@code mlx_reshape}. MLX accepts one {@code -1}
      * element to infer that dimension. Other dimensions must be non-negative.
      *
-     * @param stream the stream used to schedule the operation
      * @param shape the requested dimensions, with at most one {@code -1}
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray reshape(MlxStream stream, int... shape) {
-        Objects.requireNonNull(stream, "stream");
+    public MlxArray reshape(int... shape) {
         Objects.requireNonNull(shape, "shape");
         int inferred = 0;
         for (int dimension : shape) {
@@ -590,45 +435,39 @@ public final class MlxArray implements AutoCloseable {
                 throw new IllegalArgumentException("reshape accepts at most one -1 dimension");
             }
         }
-        return new MlxArray(NativeArrayOps.reshape(handle, shape, stream.handle()));
+        return session.adopt(NativeArrayOps.reshape(handle, shape, session.streamHandle()));
     }
 
     /**
      * Reverses the order of all axes with C {@code mlx_transpose}.
      *
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray transpose(MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.transpose(handle, stream.handle()));
+    public MlxArray transpose() {
+        return session.adopt(NativeArrayOps.transpose(handle, session.streamHandle()));
     }
 
     /**
      * Sums over all axes without retaining reduced dimensions using C
      * {@code mlx_sum}.
      *
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray sum(MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.sum(handle, false, stream.handle()));
+    public MlxArray sum() {
+        return sum(false);
     }
 
     /**
      * Sums over all axes with C {@code mlx_sum}.
      *
      * @param keepDims whether to retain reduced axes with extent one
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray sum(boolean keepDims, MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.sum(handle, keepDims, stream.handle()));
+    public MlxArray sum(boolean keepDims) {
+        return session.adopt(NativeArrayOps.sum(handle, keepDims, session.streamHandle()));
     }
 
     /**
@@ -636,26 +475,22 @@ public final class MlxArray implements AutoCloseable {
      *
      * @param axis the axis to reduce
      * @param keepDims whether to retain the reduced axis with extent one
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray sum(int axis, boolean keepDims, MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.sumAxis(handle, axis, keepDims, stream.handle()));
+    public MlxArray sum(int axis, boolean keepDims) {
+        return session.adopt(NativeArrayOps.sumAxis(handle, axis, keepDims, session.streamHandle()));
     }
 
     /**
      * Applies C {@code mlx_softmax}: softmax over all axes (all elements).
-     * Use {@link #softmax(int, MlxStream)} for a particular axis.
+     * Use {@link #softmax(int)} for a particular axis.
      *
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray softmax(MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.softmax(handle, false, stream.handle()));
+    public MlxArray softmax() {
+        return session.adopt(NativeArrayOps.softmax(handle, false, session.streamHandle()));
     }
 
     /**
@@ -663,13 +498,11 @@ public final class MlxArray implements AutoCloseable {
      * axes are handled by MLX.
      *
      * @param axis the axis to normalize over
-     * @param stream the stream used to schedule the operation
-     * @return a new lazy array
+     * @return a new lazy array owned by this array's session
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/ops.html">MLX C 0.4.1: Operations</a>
      */
-    public MlxArray softmax(int axis, MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return new MlxArray(NativeArrayOps.softmaxAxis(handle, axis, false, stream.handle()));
+    public MlxArray softmax(int axis) {
+        return session.adopt(NativeArrayOps.softmaxAxis(handle, axis, false, session.streamHandle()));
     }
 
     /**
@@ -678,35 +511,109 @@ public final class MlxArray implements AutoCloseable {
      * {@code mlx_array_nbytes}, and the dtype's {@code mlx_array_data_*}
      * accessor described in the Array reference.
      *
-     * @param stream the stream used for the contiguous conversion and evaluation
      * @return a fresh byte array in native byte order
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
      */
-    public byte[] toByteArray(MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        return NativeArrayOps.bytes(handle, stream.handle());
+    public byte[] toByteArray() {
+        return NativeArrayOps.bytes(handle, session.streamHandle());
     }
 
     /**
      * Evaluates and copies a FLOAT32 array into a Java array. Reading uses the
-     * same row-major copy path as {@link #toByteArray(MlxStream)}.
+     * same row-major copy path as {@link #toByteArray()}.
      *
-     * @param stream the stream used for the contiguous conversion and evaluation
      * @return a fresh float array in row-major order
      * @throws IllegalArgumentException if this is not a FLOAT32 array
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
      */
-    public float[] toFloatArray(MlxStream stream) {
-        Objects.requireNonNull(stream, "stream");
-        DType actual = dtype();
-        if (actual != DType.FLOAT32) {
-            throw new IllegalArgumentException("toFloatArray requires FLOAT32, but this array is " + actual);
+    public float[] toFloatArray() {
+        requireDType(DType.FLOAT32, "toFloatArray");
+        ByteBuffer floats = ByteBuffer.wrap(NativeArrayOps.bytes(handle, session.streamHandle()))
+                .order(ByteOrder.nativeOrder());
+        float[] result = new float[floats.remaining() / Float.BYTES];
+        for (int index = 0; index < result.length; index++) {
+            result[index] = floats.getFloat();
         }
-        byte[] bytes = NativeArrayOps.bytes(handle, stream.handle());
-        FloatBuffer floats = ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer();
-        float[] result = new float[floats.remaining()];
-        floats.get(result);
         return result;
+    }
+
+    /**
+     * Evaluates and copies a FLOAT64 array into a Java array.
+     *
+     * @return a fresh double array in row-major order
+     * @throws IllegalArgumentException if this is not a FLOAT64 array
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public double[] toDoubleArray() {
+        requireDType(DType.FLOAT64, "toDoubleArray");
+        ByteBuffer doubles = ByteBuffer.wrap(NativeArrayOps.bytes(handle, session.streamHandle()))
+                .order(ByteOrder.nativeOrder());
+        double[] result = new double[doubles.remaining() / Double.BYTES];
+        for (int index = 0; index < result.length; index++) {
+            result[index] = doubles.getDouble();
+        }
+        return result;
+    }
+
+    /**
+     * Evaluates and copies an INT32 array into a Java array.
+     *
+     * @return a fresh int array in row-major order
+     * @throws IllegalArgumentException if this is not an INT32 array
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public int[] toIntArray() {
+        requireDType(DType.INT32, "toIntArray");
+        ByteBuffer ints = ByteBuffer.wrap(NativeArrayOps.bytes(handle, session.streamHandle()))
+                .order(ByteOrder.nativeOrder());
+        int[] result = new int[ints.remaining() / Integer.BYTES];
+        for (int index = 0; index < result.length; index++) {
+            result[index] = ints.getInt();
+        }
+        return result;
+    }
+
+    /**
+     * Evaluates and copies an INT64 array into a Java array.
+     *
+     * @return a fresh long array in row-major order
+     * @throws IllegalArgumentException if this is not an INT64 array
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public long[] toLongArray() {
+        requireDType(DType.INT64, "toLongArray");
+        ByteBuffer longs = ByteBuffer.wrap(NativeArrayOps.bytes(handle, session.streamHandle()))
+                .order(ByteOrder.nativeOrder());
+        long[] result = new long[longs.remaining() / Long.BYTES];
+        for (int index = 0; index < result.length; index++) {
+            result[index] = longs.getLong();
+        }
+        return result;
+    }
+
+    /**
+     * Evaluates and copies a BOOL array into a Java array.
+     *
+     * @return a fresh boolean array in row-major order
+     * @throws IllegalArgumentException if this is not a BOOL array
+     * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
+     */
+    public boolean[] toBooleanArray() {
+        requireDType(DType.BOOL, "toBooleanArray");
+        byte[] bytes = NativeArrayOps.bytes(handle, session.streamHandle());
+        boolean[] result = new boolean[bytes.length];
+        for (int index = 0; index < bytes.length; index++) {
+            result[index] = bytes[index] != 0;
+        }
+        return result;
+    }
+
+    private void requireDType(DType expected, String operation) {
+        DType actual = dtype();
+        if (actual != expected) {
+            throw new IllegalArgumentException(
+                    operation + " requires " + expected + ", but this array is " + actual);
+        }
     }
 
     /**
@@ -719,13 +626,24 @@ public final class MlxArray implements AutoCloseable {
     }
 
     /**
-     * Frees the native array with C {@code mlx_array_free}. Calling this method
-     * more than once has no further effect.
+     * Frees the native array with C {@code mlx_array_free} and removes it from
+     * its session. Calling this method more than once has no further effect.
+     *
+     * <p>Closing an array does not invalidate graphs that already reference
+     * it: MLX keeps its own reference to the underlying data.</p>
      *
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/array.html">MLX C 0.4.1: Array</a>
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
+    }
+
+    NativeHandle handle() {
+        return handle;
     }
 }

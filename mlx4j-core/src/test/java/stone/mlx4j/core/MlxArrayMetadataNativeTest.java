@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MlxArrayMetadataNativeTest {
     @Test
     void reportsItemsizeStridesAndDims() {
-        try (MlxArray array = MlxArray.ofFloats(
-                     new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6})) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
             assertEquals(4, array.itemsize());
             assertArrayEquals(new long[] {3, 1}, array.strides());
             assertEquals(2, array.dim(0));
@@ -34,9 +34,9 @@ class MlxArrayMetadataNativeTest {
 
     @Test
     void lazyArraysBecomeAvailableAfterEvaluation() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray array = MlxArray.ofFloats(new int[] {2}, new float[] {1, 2});
-             MlxArray lazy = array.add(array, stream)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {2}, new float[] {1, 2});
+            MlxArray lazy = array.add(array);
             assertFalse(lazy.isAvailable());
             lazy.eval();
             assertTrue(lazy.isAvailable());
@@ -47,10 +47,9 @@ class MlxArrayMetadataNativeTest {
 
     @Test
     void evaluatedTransposeIsColumnContiguousWithSwappedStrides() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray array = MlxArray.ofFloats(
-                     new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
-             MlxArray transposed = array.transpose(stream)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
+            MlxArray transposed = array.transpose();
             transposed.eval();
             assertArrayEquals(new int[] {3, 2}, transposed.shape());
             assertArrayEquals(new long[] {1, 3}, transposed.strides());
@@ -62,23 +61,24 @@ class MlxArrayMetadataNativeTest {
 
     @Test
     void readsScalarItemsForEveryDtype() {
-        try (MlxArray bool = MlxArray.ofBooleans(new int[0], new boolean[] {true});
-             MlxArray uint8 = MlxArray.of(
-                     DType.UINT8, new int[0], MemorySegment.ofArray(new byte[] {(byte) 0xFF}));
-             MlxArray uint16 = MlxArray.of(DType.UINT16, new int[0], shortBytes(0xFFFF));
-             MlxArray uint32 = MlxArray.of(DType.UINT32, new int[0], intBytes(0xFFFFFFFF));
-             MlxArray uint64 = MlxArray.of(DType.UINT64, new int[0], longBytes(1L << 40));
-             MlxArray int8 = MlxArray.of(
-                     DType.INT8, new int[0], MemorySegment.ofArray(new byte[] {(byte) -3}));
-             MlxArray int16 = MlxArray.of(DType.INT16, new int[0], shortBytes(-300));
-             MlxArray int32 = MlxArray.ofInts(new int[0], new int[] {-7});
-             MlxArray int64 = MlxArray.ofLongs(new int[0], new long[] {1L << 40});
-             MlxArray float16 = MlxArray.of(DType.FLOAT16, new int[0], shortBytes(0x3E00));
-             MlxArray float32 = MlxArray.ofFloats(new int[0], new float[] {2.5f});
-             MlxArray float64 = MlxArray.ofDoubles(new int[0], new double[] {-1.25});
-             MlxArray bfloat16 = MlxArray.of(DType.BFLOAT16, new int[0], shortBytes(0x3FC0));
-             MlxArray complex = MlxArray.of(
-                     DType.COMPLEX64, new int[0], intBytes(0x3FC00000, 0x40000000))) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray bool = session.booleans(new int[0], new boolean[] {true});
+            MlxArray uint8 = session.array(
+                    DType.UINT8, new int[0], MemorySegment.ofArray(new byte[] {(byte) 0xFF}));
+            MlxArray uint16 = session.array(DType.UINT16, new int[0], shortBytes(0xFFFF));
+            MlxArray uint32 = session.array(DType.UINT32, new int[0], intBytes(0xFFFFFFFF));
+            MlxArray uint64 = session.array(DType.UINT64, new int[0], longBytes(1L << 40));
+            MlxArray int8 = session.array(
+                    DType.INT8, new int[0], MemorySegment.ofArray(new byte[] {(byte) -3}));
+            MlxArray int16 = session.array(DType.INT16, new int[0], shortBytes(-300));
+            MlxArray int32 = session.ints(new int[0], new int[] {-7});
+            MlxArray int64 = session.longs(new int[0], new long[] {1L << 40});
+            MlxArray float16 = session.array(DType.FLOAT16, new int[0], shortBytes(0x3E00));
+            MlxArray float32 = session.floats(new int[0], new float[] {2.5f});
+            MlxArray float64 = session.doubles(new int[0], new double[] {-1.25});
+            MlxArray bfloat16 = session.array(DType.BFLOAT16, new int[0], shortBytes(0x3FC0));
+            MlxArray complex = session.array(
+                    DType.COMPLEX64, new int[0], intBytes(0x3FC00000, 0x40000000));
             assertTrue(bool.itemBoolean());
             assertEquals(255, uint8.itemUInt8());
             assertEquals(65535, uint16.itemUInt16());
@@ -98,18 +98,20 @@ class MlxArrayMetadataNativeTest {
 
     @Test
     void itemAccessorsRejectNonScalarArrays() {
-        try (MlxArray array = MlxArray.ofFloats(new int[] {2}, new float[] {1, 2})) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {2}, new float[] {1, 2});
             assertThrows(MlxNativeException.class, array::itemFloat32);
         }
     }
 
     @Test
     void scalarConstructorsProduceZeroDimensionalArrays() {
-        try (MlxArray bool = MlxArray.ofScalar(true);
-             MlxArray int32 = MlxArray.ofScalar(-7);
-             MlxArray float32 = MlxArray.ofScalar(2.5f);
-             MlxArray float64 = MlxArray.ofScalar(-1.25);
-             MlxArray complex = MlxArray.ofComplex(1.5f, -2f)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray bool = session.scalar(true);
+            MlxArray int32 = session.scalar(-7);
+            MlxArray float32 = session.scalar(2.5f);
+            MlxArray float64 = session.scalar(-1.25);
+            MlxArray complex = session.complex(1.5f, -2f);
             assertEquals(DType.BOOL, bool.dtype());
             assertEquals(0, bool.ndim());
             assertTrue(bool.itemBoolean());
@@ -126,13 +128,12 @@ class MlxArrayMetadataNativeTest {
 
     @Test
     void metadataLayoutAndItemReadsMatchOnCpuAndGpu() {
-        for (MlxStream stream : new MlxStream[] {MlxStream.cpu(), MlxStream.gpu()}) {
-            try (stream;
-                 MlxArray array = MlxArray.ofFloats(
-                         new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
-                 MlxArray transposed = array.transpose(stream);
-                 MlxArray lazy = array.add(array, stream);
-                 MlxArray scalar = MlxArray.ofScalar(2.5f)) {
+        for (MlxSession session : new MlxSession[] {MlxSession.cpu(), MlxSession.gpu()}) {
+            try (session) {
+                MlxArray array = session.floats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
+                MlxArray transposed = array.transpose();
+                MlxArray lazy = array.add(array);
+                MlxArray scalar = session.scalar(2.5f);
                 assertEquals(4, array.itemsize());
                 assertArrayEquals(new long[] {3, 1}, array.strides());
                 assertEquals(2, array.dim(0));
@@ -152,7 +153,7 @@ class MlxArrayMetadataNativeTest {
                 lazy.eval();
                 assertTrue(lazy.isAvailable());
                 lazy.waitForResult();
-                assertArrayEquals(new float[] {2, 4, 6, 8, 10, 12}, lazy.toFloatArray(stream));
+                assertArrayEquals(new float[] {2, 4, 6, 8, 10, 12}, lazy.toFloatArray());
 
                 assertEquals(2.5f, scalar.itemFloat32());
             }

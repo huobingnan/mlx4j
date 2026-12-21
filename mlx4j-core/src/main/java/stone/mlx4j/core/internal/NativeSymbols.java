@@ -52,6 +52,11 @@ final class NativeSymbols {
     final MethodHandle sumAxis;
     final MethodHandle softmax;
     final MethodHandle softmaxAxis;
+    final MethodHandle zeros;
+    final MethodHandle ones;
+    final MethodHandle full;
+    final MethodHandle arange;
+    final MethodHandle linspace;
 
     final MethodHandle deviceNewType;
     final MethodHandle deviceFree;
@@ -229,6 +234,25 @@ final class NativeSymbols {
         softmaxAxis = link(lookup, "mlx_softmax_axis",
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, FfmLayouts.HANDLE,
                         ValueLayout.JAVA_INT, ValueLayout.JAVA_BOOLEAN, FfmLayouts.HANDLE));
+
+        zeros = link(lookup, "mlx_zeros",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        ones = link(lookup, "mlx_ones",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        full = link(lookup, "mlx_full",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, FfmLayouts.HANDLE,
+                        ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        arange = link(lookup, "mlx_arange",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE,
+                        ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
+        linspace = link(lookup, "mlx_linspace",
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_INT,
+                        ValueLayout.JAVA_INT, FfmLayouts.HANDLE));
 
         deviceNewType = link(lookup, "mlx_device_new_type",
                 FunctionDescriptor.of(FfmLayouts.HANDLE, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));

@@ -20,61 +20,74 @@ import java.util.Objects;
  * values, so no element ownership is involved. C string arguments cannot
  * contain NUL; such a value is rejected with
  * {@link IllegalArgumentException}.</p>
+ *
+ * <p>A vector belongs to the {@link MlxSession} that created it and is
+ * released when that session is closed.</p>
  */
 public final class MlxStringVector implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxStringVector(NativeHandle handle) {
+    MlxStringVector(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
     /**
      * Creates an empty vector with {@code mlx_vector_string_new}.
      *
+     * @param session the session that owns the vector
      * @return a new empty vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxStringVector empty() {
-        return new MlxStringVector(NativeVectorOps.newStringVector());
+    static MlxStringVector empty(MlxSession session) {
+        return new MlxStringVector(session,
+                session.registerHandle(NativeVectorOps.newStringVector()));
     }
 
     /**
      * Creates a vector holding copies of the given values with
      * {@code mlx_vector_string_new_data}.
      *
+     * @param session the session that owns the vector
      * @param values the values to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxStringVector of(String... values) {
+    static MlxStringVector of(MlxSession session, String... values) {
         Objects.requireNonNull(values, "values");
-        return new MlxStringVector(NativeVectorOps.newStringVector(List.of(values)));
+        return new MlxStringVector(session,
+                session.registerHandle(NativeVectorOps.newStringVector(List.of(values))));
     }
 
     /**
      * Creates a vector holding copies of the given values with
      * {@code mlx_vector_string_new_data}.
      *
+     * @param session the session that owns the vector
      * @param values the values to copy; no element may be {@code null}
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxStringVector from(List<String> values) {
+    static MlxStringVector from(MlxSession session, List<String> values) {
         Objects.requireNonNull(values, "values");
-        return new MlxStringVector(NativeVectorOps.newStringVector(values));
+        return new MlxStringVector(session,
+                session.registerHandle(NativeVectorOps.newStringVector(values)));
     }
 
     /**
      * Creates a vector holding exactly one value with
      * {@code mlx_vector_string_new_value}.
      *
+     * @param session the session that owns the vector
      * @param value the single value
      * @return a new single-element vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxStringVector ofValue(String value) {
+    static MlxStringVector ofValue(MlxSession session, String value) {
         Objects.requireNonNull(value, "value");
-        return new MlxStringVector(NativeVectorOps.newStringVectorValue(value));
+        return new MlxStringVector(session,
+                session.registerHandle(NativeVectorOps.newStringVectorValue(value)));
     }
 
     /**
@@ -195,7 +208,11 @@ public final class MlxStringVector implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 
     NativeHandle handle() {

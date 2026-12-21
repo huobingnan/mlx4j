@@ -24,25 +24,12 @@ public final class NativeArrayOps {
         Objects.requireNonNull(dtype, "dtype");
         Objects.requireNonNull(shape, "shape");
         Objects.requireNonNull(data, "data");
-        long elements = checkedElementCount(shape);
-        long bytes;
-        try {
-            bytes = Math.multiplyExact(elements, (long) dtype.byteSize());
-        } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("array byte size overflows a Java long", exception);
-        }
-        if (data.byteSize() != bytes) {
-            throw new IllegalArgumentException(
-                    "data has " + data.byteSize() + " bytes, but shape and dtype require " + bytes);
-        }
+        long bytes = NativeShapes.byteCount(shape, dtype);
+        NativeShapes.requireDataSize(shape, dtype, data.byteSize());
 
         NativeSymbols symbols = NativeRuntime.symbols();
         try (Arena temporary = Arena.ofConfined()) {
-            long shapeBytes = Math.max(4L, (long) shape.length * Integer.BYTES);
-            MemorySegment nativeShape = temporary.allocate(shapeBytes, Integer.BYTES);
-            for (int index = 0; index < shape.length; index++) {
-                nativeShape.setAtIndex(ValueLayout.JAVA_INT, index, shape[index]);
-            }
+            MemorySegment nativeShape = nativeShape(temporary, shape);
             MemorySegment nativeData;
             if (bytes == 0) {
                 nativeData = temporary.allocate(1);
@@ -298,11 +285,7 @@ public final class NativeArrayOps {
         Objects.requireNonNull(shape, "shape");
         NativeSymbols symbols = NativeRuntime.symbols();
         try (Arena temporary = Arena.ofConfined()) {
-            long shapeBytes = Math.max(4L, (long) shape.length * Integer.BYTES);
-            MemorySegment nativeShape = temporary.allocate(shapeBytes, Integer.BYTES);
-            for (int index = 0; index < shape.length; index++) {
-                nativeShape.setAtIndex(ValueLayout.JAVA_INT, index, shape[index]);
-            }
+            MemorySegment nativeShape = nativeShape(temporary, shape);
             return outCall("mlx_reshape", NativeArrayOps::release, out ->
                     array.use(arrayCell -> stream.use(streamCell -> {
                         NativeErrors.clear();
@@ -372,6 +355,94 @@ public final class NativeArrayOps {
                     NativeErrors.checkStatus("mlx_softmax_axis", status);
                     return null;
                 })));
+    }
+
+    public static NativeHandle zeros(DType dtype, int[] shape, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        Objects.requireNonNull(shape, "shape");
+        NativeShapes.elementCount(shape);
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment nativeShape = nativeShape(temporary, shape);
+            return outCall("mlx_zeros", NativeArrayOps::release, out ->
+                    stream.use(streamCell -> {
+                        NativeErrors.clear();
+                        int status = (int) NativeSymbols.invoke(
+                                symbols.zeros, out, nativeShape, (long) shape.length,
+                                DTypeCode.of(dtype), streamCell);
+                        NativeErrors.checkStatus("mlx_zeros", status);
+                        return null;
+                    }));
+        }
+    }
+
+    public static NativeHandle ones(DType dtype, int[] shape, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        Objects.requireNonNull(shape, "shape");
+        NativeShapes.elementCount(shape);
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment nativeShape = nativeShape(temporary, shape);
+            return outCall("mlx_ones", NativeArrayOps::release, out ->
+                    stream.use(streamCell -> {
+                        NativeErrors.clear();
+                        int status = (int) NativeSymbols.invoke(
+                                symbols.ones, out, nativeShape, (long) shape.length,
+                                DTypeCode.of(dtype), streamCell);
+                        NativeErrors.checkStatus("mlx_ones", status);
+                        return null;
+                    }));
+        }
+    }
+
+    public static NativeHandle full(
+            DType dtype, int[] shape, NativeHandle values, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        Objects.requireNonNull(shape, "shape");
+        Objects.requireNonNull(values, "values");
+        NativeShapes.elementCount(shape);
+        NativeSymbols symbols = NativeRuntime.symbols();
+        try (Arena temporary = Arena.ofConfined()) {
+            MemorySegment nativeShape = nativeShape(temporary, shape);
+            return outCall("mlx_full", NativeArrayOps::release, out ->
+                    values.use(valuesCell -> stream.use(streamCell -> {
+                        NativeErrors.clear();
+                        int status = (int) NativeSymbols.invoke(
+                                symbols.full, out, nativeShape, (long) shape.length,
+                                valuesCell, DTypeCode.of(dtype), streamCell);
+                        NativeErrors.checkStatus("mlx_full", status);
+                        return null;
+                    })));
+        }
+    }
+
+    public static NativeHandle arange(
+            DType dtype, double start, double stop, double step, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_arange", NativeArrayOps::release, out ->
+                stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.arange, out, start, stop, step, DTypeCode.of(dtype), streamCell);
+                    NativeErrors.checkStatus("mlx_arange", status);
+                    return null;
+                }));
+    }
+
+    public static NativeHandle linspace(
+            DType dtype, double start, double stop, int count, NativeHandle stream) {
+        Objects.requireNonNull(dtype, "dtype");
+        NativeSymbols symbols = NativeRuntime.symbols();
+        return outCall("mlx_linspace", NativeArrayOps::release, out ->
+                stream.use(streamCell -> {
+                    NativeErrors.clear();
+                    int status = (int) NativeSymbols.invoke(
+                            symbols.linspace, out, start, stop, count,
+                            DTypeCode.of(dtype), streamCell);
+                    NativeErrors.checkStatus("mlx_linspace", status);
+                    return null;
+                }));
     }
 
     public static byte[] bytes(NativeHandle array, NativeHandle stream) {
@@ -497,19 +568,16 @@ public final class NativeArrayOps {
         }
     }
 
-    private static long checkedElementCount(int[] shape) {
-        long count = 1;
-        for (int dimension : shape) {
-            if (dimension < 0) {
-                throw new IllegalArgumentException("shape dimensions must be non-negative: " + dimension);
-            }
-            try {
-                count = Math.multiplyExact(count, (long) dimension);
-            } catch (ArithmeticException exception) {
-                throw new IllegalArgumentException("array element count overflows a Java long", exception);
-            }
+    /**
+     * Copies a Java shape into a native {@code int} array.
+ */
+    private static MemorySegment nativeShape(Arena arena, int[] shape) {
+        long shapeBytes = Math.max(4L, (long) shape.length * Integer.BYTES);
+        MemorySegment nativeShape = arena.allocate(shapeBytes, Integer.BYTES);
+        for (int index = 0; index < shape.length; index++) {
+            nativeShape.setAtIndex(ValueLayout.JAVA_INT, index, shape[index]);
         }
-        return count;
+        return nativeShape;
     }
 
     @FunctionalInterface

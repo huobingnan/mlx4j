@@ -15,47 +15,58 @@ import java.util.Objects;
  * {@link AutoCloseable}; closing is idempotent, and using a closed vector throws
  * {@link IllegalStateException} before any native call. Elements are plain
  * Java {@code int} values, so no element ownership is involved.</p>
+ *
+ * <p>A vector belongs to the {@link MlxSession} that created it and is
+ * released when that session is closed.</p>
  */
 public final class MlxIntVector implements AutoCloseable {
+    private final MlxSession session;
     private final NativeHandle handle;
 
-    private MlxIntVector(NativeHandle handle) {
+    MlxIntVector(MlxSession session, NativeHandle handle) {
+        this.session = Objects.requireNonNull(session, "session");
         this.handle = handle;
     }
 
     /**
      * Creates an empty vector with {@code mlx_vector_int_new}.
      *
+     * @param session the session that owns the vector
      * @return a new empty vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxIntVector empty() {
-        return new MlxIntVector(NativeVectorOps.newIntVector());
+    static MlxIntVector empty(MlxSession session) {
+        return new MlxIntVector(session,
+                session.registerHandle(NativeVectorOps.newIntVector()));
     }
 
     /**
      * Creates a vector holding copies of the given values with
      * {@code mlx_vector_int_new_data}.
      *
+     * @param session the session that owns the vector
      * @param values the values to copy
      * @return a new vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxIntVector of(int... values) {
+    static MlxIntVector of(MlxSession session, int... values) {
         Objects.requireNonNull(values, "values");
-        return new MlxIntVector(NativeVectorOps.newIntVector(values));
+        return new MlxIntVector(session,
+                session.registerHandle(NativeVectorOps.newIntVector(values)));
     }
 
     /**
      * Creates a vector holding exactly one value with
      * {@code mlx_vector_int_new_value}.
      *
+     * @param session the session that owns the vector
      * @param value the single value
      * @return a new single-element vector
      * @see <a href="https://ml-explore.github.io/mlx-c/build/html/vector.html">MLX C 0.4.1: Vector</a>
      */
-    public static MlxIntVector ofValue(int value) {
-        return new MlxIntVector(NativeVectorOps.newIntVectorValue(value));
+    static MlxIntVector ofValue(MlxSession session, int value) {
+        return new MlxIntVector(session,
+                session.registerHandle(NativeVectorOps.newIntVectorValue(value)));
     }
 
     /**
@@ -174,7 +185,11 @@ public final class MlxIntVector implements AutoCloseable {
      */
     @Override
     public void close() {
-        handle.close();
+        try {
+            handle.close();
+        } finally {
+            session.unregister(handle);
+        }
     }
 
     NativeHandle handle() {

@@ -5,9 +5,14 @@
 运行检测和 API 演示。
 
 当前完成了 **M0 基础框架**与 **M1 容器与补全层**：锁定 C API 版本，建立原生库加载、
-错误处理、资源生命周期和明确的 stream 所有权；补齐 Array/Device/Stream/String 的剩余
-入口、全部 Vectors、公开 Maps、Optionals 值类型和 Memory 统计/限制，并在此基础上提供
-NPY 单数组和 safetensors 文件 IO。它不是完整的 MLX C API 绑定，也没有实现 LLM 管线。
+错误处理和资源生命周期；补齐 Array/Device/Stream/String 的剩余入口、全部 Vectors、
+公开 Maps、Optionals 值类型和 Memory 统计/限制，并在此基础上提供 NPY 单数组和
+safetensors 文件 IO。
+
+Java 侧的入口是 **`MlxSession`**：它同时是执行上下文（设备 + 该设备的默认流）和
+生命周期作用域（登记它创建的全部原生对象）。数组操作不再接收 `MlxStream` 参数，
+session 关闭时统一释放它创建的一切。它不是完整的 MLX C API 绑定，也没有实现 LLM
+管线。
 
 ## 版本契约
 
@@ -75,12 +80,14 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
 
 ### 运行检测与示例
 
-`mlx4j-example` 提供两个可直接运行的入口；Gradle 的示例任务已经加上所需的 FFM
+`mlx4j-example` 提供四个可直接运行的入口；Gradle 的示例任务已经加上所需的 FFM
 启动参数：
 
 ```bash
 "$GRADLE" :mlx4j-example:run
 "$GRADLE" :mlx4j-example:runBasicDemo
+"$GRADLE" :mlx4j-example:runArrayCompletionDemo
+"$GRADLE" :mlx4j-example:runContainersDemo
 ```
 
 默认使用 jar 内的资源包；也可用 `MLX4J_NATIVE_DIR` 或
@@ -91,34 +98,48 @@ MLX4J_NATIVE_DIR="$PWD/.native/install" "$GRADLE" :mlx4j-core:integrationTest
   往返。任何一项失败都以非零状态退出。
 - `runBasicDemo` 执行 `BasicOperationsDemo`：演示创建、加减乘、矩阵乘、归约、
   重排、转置和 softmax，并打印每一步的形状和值。
+- `runArrayCompletionDemo` 执行 `ArrayCompletionDemo`（M1 补全层）：数组元数据
+  （itemsize/strides/dim/tostring）、惰性与 `isAvailable`/`waitForResult`、三种
+  连续性查询、标量构造、14 个标量 item 访问器、非标量 item 的错误路径，以及
+  Device/Stream 的默认设备、相等判断、device/index 查询和 `MlxString`。
+- `runContainersDemo` 执行 `ContainersDemo`（M1 容器层）：四种 vector 的全部
+  操作（含单值/批量替换与清空、元素独立于容器存活、越界错误）、两个公开 map 的
+  put/find/entries/copyFrom 与所有权、三个 optional 值类型，以及 `MlxMemory` 的
+  统计、clear/reset 和三个返回旧值的 setter（示例结束前恢复原值）。
 
 ## 在应用中使用
 
 ```java
 import stone.mlx4j.core.MlxArray;
-import stone.mlx4j.core.MlxStream;
+import stone.mlx4j.core.MlxSession;
 
-try (MlxStream stream = MlxStream.cpu();
-     MlxArray x = MlxArray.ofFloats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
-     MlxArray w = MlxArray.ofFloats(new int[] {3, 2}, new float[] {0.5f, -0.5f, 1, 0.25f, -1, 2});
-     MlxArray logits = x.matmul(w, stream);
-     MlxArray probabilities = logits.softmax(-1, stream)) {
-    float[] values = probabilities.toFloatArray(stream);
+try (MlxSession mlx = MlxSession.gpu()) {
+    MlxArray x = mlx.floats(new int[] {2, 3}, new float[] {1, 2, 3, 4, 5, 6});
+    MlxArray w = mlx.floats(new int[] {3, 2}, new float[] {0.5f, -0.5f, 1, 0.25f, -1, 2});
+    MlxArray logits = x.matmul(w);
+    MlxArray probabilities = logits.softmax(-1);
+    float[] values = probabilities.toFloatArray();
 }
+```
+
+链式调用直接返回新数组，不需要手工关闭中间结果：
+
+```java
+MlxArray probabilities = x.matmul(w).add(bias).softmax(-1);
 ```
 
 读取 safetensors 权重时：
 
 ```java
-try (MlxStream stream = MlxStream.cpu();
-     MlxSafetensors archive = MlxIO.loadSafetensors(Path.of("model.safetensors"), stream)) {
+try (MlxSession mlx = MlxSession.cpu();
+     MlxSafetensors archive = mlx.loadSafetensors(Path.of("model.safetensors"))) {
     MlxArray weight = archive.array("weight");
-    float[] values = weight.toFloatArray(stream);
+    float[] values = weight.toFloatArray();
 }
 ```
 
 `archive.close()`（由上例的 try-with-resources 自动执行）会关闭从文件加载出的全部
-数组。单数组 NPY 使用 `MlxIO.save(Path, MlxArray)` 和 `MlxIO.load(Path, MlxStream)`。
+数组。单数组 NPY 使用 `mlx.save(Path, MlxArray)` 和 `mlx.load(Path)`。
 
 Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生访问权限：
 
@@ -146,16 +167,25 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 
 ## API 语义
 
-- **显式 stream。** 每个数组操作都接收 `MlxStream`。本切片不调用
-  `mlx_set_default_stream`，也不会在背后切换设备的全局默认值。
+- **session 是唯一的执行上下文。** 数组操作不再接收 stream 参数：每个数组记住创建
+  它的 `MlxSession`，操作调度到该 session 的流上。session 内部统一走
+  `mlx_get_default_stream(device)`，本切片不调用 `mlx_set_default_stream`，也不会在
+  背后切换设备的全局默认值。
+- **session 是作用域。** session 创建的数组、容器和字符串都登记在它名下；
+  `close()` 先同步该 session 的流，再按创建的逆序释放全部对象，最后释放 session
+  自己的流和设备。值不能活过它的 session；单个值也可以提前 `close()`，重复关闭无害。
+  session 本身注册了 `Cleaner`，忘记关闭时兜底释放。
+- **跨设备组合会被拒绝。** CPU 数组与 GPU 数组（或同一 kind 但不同 index 的设备）
+  做二元运算时抛 `IllegalArgumentException`，在任何原生调用之前。同一设备但不同
+  session 的数组可以组合，按接收者的 session 执行，结果归接收者的 session。
 - **不提供无限创建的新 stream。** 固定版本的 MLX 调度器无法移除
   `mlx_stream_new_device` 注册的调度条目和线程（`mlx_stream_free` 只释放句柄）。
-  本切片因此只提供默认流查询（`cpu()`、`gpu()`、按设备的 `onDevice()`）；需要
-  非默认流时必须另行设计池化和生命周期。
+  本切片因此只提供默认流查询（`MlxStream.cpu()`、`gpu()`、按设备的 `onDevice()`）；
+  需要非默认流时必须另行设计池化和生命周期。
 - **惰性求值。** 数组操作创建 MLX 的惰性图；`eval()`、读取字节或浮点数组会触发
   求值。结果原生值持有它需要的图节点，因此创建结果后可以关闭输入数组。
-- **所有权。** `MlxArray`、`MlxDevice`、`MlxStream` 都拥有一个原生值并实现
-  `AutoCloseable`。关闭是幂等的；关闭后的对象在进入原生层前抛出
+- **所有权。** `MlxArray`、`MlxDevice`、`MlxStream`、`MlxString` 和容器类都拥有一个
+  原生值并实现 `AutoCloseable`。关闭是幂等的；关闭后的对象在进入原生层前抛出
   `IllegalStateException`。一个 `Array` 的 Java 包装器不会和另一个包装器共享同一个
   可释放的 `ctx`。共享 `Cleaner` 只作漏关兜底，不决定求值语义。
 - **关闭与并发。** Java 发起的原生调用由一把进程级可重入生命周期锁串行化：调用
@@ -167,13 +197,14 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
   `MlxNativeException`，保留 C 函数名和 MLX 给的原始消息，不会触发 MLX 默认的
   `exit()` 处理器。
 - **数据。** 工厂方法复制调用方数据；读取返回新数组。`toByteArray` 返回原生字节序
-  的行优先数据，先通过 `mlx_contiguous` 处理非连续结果。`toFloatArray` 只接受
-  `FLOAT32`。
-- **softmax 的两个入口不同。** `softmax(stream)` 对应 C 的 `mlx_softmax`，在全部轴
-  上归一化；`softmax(axis, stream)` 对应 `mlx_softmax_axis`。不要把前者的行为当作
+  的行优先数据，先通过 `mlx_contiguous` 处理非连续结果。`toFloatArray`、
+  `toDoubleArray`、`toIntArray`、`toLongArray`、`toBooleanArray` 只接受各自的
+  dtype。
+- **softmax 的两个入口不同。** `softmax()` 对应 C 的 `mlx_softmax`，在全部轴
+  上归一化；`softmax(axis)` 对应 `mlx_softmax_axis`。不要把前者的行为当作
   Python `mx.softmax` 的默认“最后一个轴”。
-- **IO 容器所有权。** `MlxIO.loadSafetensors` 返回的 `MlxSafetensors` 拥有加载出的
-  全部数组；用 try-with-resources 关闭归档会释放它们。`MlxIO.saveSafetensors`
+- **IO 容器所有权。** `MlxSession.loadSafetensors` 返回的 `MlxSafetensors` 拥有加载出的
+  全部数组；用 try-with-resources 关闭归档会释放它们。`MlxSession.saveSafetensors`
   只读取调用方的数组，不会关闭输入。当前只绑定基于路径的 NPY 和 safetensors
   入口；自定义 reader/writer vtable 尚未公开。
 - **容器所有权（M1）。** 向量与映射的写入会把 MLX 值拷入容器，源句柄可随后关闭；
@@ -191,13 +222,15 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 已暴露并集成测试的接口：
 
 - 加载、版本诊断、错误处理
+- `MlxSession`：CPU/GPU/指定设备的执行上下文与生命周期作用域，数组与容器工厂、
+  NPY/safetensors IO、同步与作用域关闭
 - `DType` 全部 14 个 C 枚举值
 - `MlxDevice` 的创建、类型、索引、默认设备读取、相等判断、描述和释放
 - `MlxStream` 的 CPU/GPU 默认流、按设备取默认流、同步、device/index 查询、相等判断、
   描述和释放
 - `MlxArray` 的数据创建、元数据（itemsize/strides/dim/describe）、求值、连续化读取、
   14 个标量 item 读取、可用性/等待/三种连续性查询和释放
-- `MlxString`（`of`/`value`/`copyFrom`）
+- `MlxString`（`value`/`copyFrom`）
 - `MlxArrayVector`、`MlxArrayVectorVector`、`MlxIntVector`、`MlxStringVector`：
   44 个 vector 入口全部绑定并公开
 - `MlxStringArrayMap`、`MlxStringStringMap`：get/set 与迭代快照
@@ -205,12 +238,13 @@ Java 25 把 FFM 视为受限操作。调用方启动 JVM 时需要授予原生�
 - `MlxMemory`：9 个内存统计/限制入口
 - `add`、`multiply`、`matmul`、`reshape`、`transpose`、`sum`/`sum(axis)`、
   `softmax`/`softmax(axis)`
-- `MlxIO.load` / `MlxIO.save`：NPY 单数组
-- `MlxIO.loadSafetensors` / `saveSafetensors`：safetensors 数组与字符串 metadata
+- `zeros`、`ones`、`full`、`arange`、`linspace`：创建型 op
+- `MlxSession.load` / `save`：NPY 单数组
+- `MlxSession.loadSafetensors` / `saveSafetensors`：safetensors 数组与字符串 metadata
 
 尚未包含：其余 ops、随机数、自定义 IO reader/writer、FFT、线性代数、闭包、变换/编译、
 快速自定义算子、Metal、序列化和分布式。完整列表是后续 M2/M3 工作，不能把本切片当作
-完整 binding。当前绑定 156 个 `mlx_*` 符号（公共头文件共 575 个声明）。
+完整 binding。当前绑定 161 个 `mlx_*` 符号（公共头文件共 575 个声明）。
 
 ## 目录
 

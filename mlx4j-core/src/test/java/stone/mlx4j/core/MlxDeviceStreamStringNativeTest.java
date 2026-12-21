@@ -43,8 +43,9 @@ class MlxDeviceStreamStringNativeTest {
     @Test
     @SuppressWarnings("try")
     void stringsCopyAndReplaceTheirContents() {
-        try (MlxString source = MlxString.of("héllo");
-             MlxString target = MlxString.of("placeholder")) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxString source = session.string("héllo");
+            MlxString target = session.string("placeholder");
             assertEquals("héllo", source.value());
             target.copyFrom(source);
             assertEquals("héllo", target.value());
@@ -57,6 +58,8 @@ class MlxDeviceStreamStringNativeTest {
 
     @Test
     void stringsRejectEmbeddedNul() {
-        assertThrows(IllegalArgumentException.class, () -> MlxString.of("a\0b"));
+        try (MlxSession session = MlxSession.cpu()) {
+            assertThrows(IllegalArgumentException.class, () -> session.string("a\0b"));
+        }
     }
 }

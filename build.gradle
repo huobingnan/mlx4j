@@ -104,4 +104,20 @@ project(':mlx4j-example') {
         mainClass = 'stone.mlx4j.example.BasicOperationsDemo'
         jvmArgs '--enable-native-access=ALL-UNNAMED'
     }
+
+    tasks.register('runArrayCompletionDemo', JavaExec) {
+        group = 'application'
+        description = 'Runs the M1 completion-layer demo (array, device, stream, string).'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'stone.mlx4j.example.ArrayCompletionDemo'
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+    }
+
+    tasks.register('runContainersDemo', JavaExec) {
+        group = 'application'
+        description = 'Runs the M1 container-layer demo (vectors, maps, optionals, memory).'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'stone.mlx4j.example.ContainersDemo'
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+    }
 }

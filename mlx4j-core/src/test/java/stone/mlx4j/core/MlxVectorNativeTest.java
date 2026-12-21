@@ -14,17 +14,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MlxVectorNativeTest {
     @Test
     void arrayVectorCollectsValuesAndReturnsIndependentCopies() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray first = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArray second = MlxArray.ofFloats(new int[] {1}, new float[] {2})) {
-            MlxArrayVector vector = MlxArrayVector.of(first, second);
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray first = session.floats(new int[] {1}, new float[] {1});
+            MlxArray second = session.floats(new int[] {1}, new float[] {2});
+            MlxArrayVector vector = session.arrayVector(first, second);
             assertEquals(2, vector.size());
             MlxArray detached = vector.get(0);
             vector.close();
             vector.close();
             assertTrue(vector.isClosed());
             try (detached) {
-                assertArrayEquals(new float[] {1}, detached.toFloatArray(stream));
+                assertArrayEquals(new float[] {1}, detached.toFloatArray());
             }
             assertThrows(IllegalStateException.class, () -> vector.get(0));
         }
@@ -32,63 +32,64 @@ class MlxVectorNativeTest {
 
     @Test
     void arrayVectorSupportsAppendAndReplace() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray first = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArray second = MlxArray.ofFloats(new int[] {1}, new float[] {2});
-             MlxArray third = MlxArray.ofFloats(new int[] {1}, new float[] {3});
-             MlxArrayVector vector = MlxArrayVector.empty();
-             MlxArrayVector replacement = MlxArrayVector.from(List.of(third))) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray first = session.floats(new int[] {1}, new float[] {1});
+            MlxArray second = session.floats(new int[] {1}, new float[] {2});
+            MlxArray third = session.floats(new int[] {1}, new float[] {3});
+            MlxArrayVector vector = session.arrayVector();
+            MlxArrayVector replacement = session.arrayVector(List.of(third));
             assertEquals(0, vector.size());
             vector.append(first);
             vector.appendAll(List.of(second));
             assertEquals(2, vector.size());
             List<MlxArray> values = vector.toList();
             try {
-                assertArrayEquals(new float[] {1}, values.get(0).toFloatArray(stream));
-                assertArrayEquals(new float[] {2}, values.get(1).toFloatArray(stream));
+                assertArrayEquals(new float[] {1}, values.get(0).toFloatArray());
+                assertArrayEquals(new float[] {2}, values.get(1).toFloatArray());
             } finally {
                 values.forEach(MlxArray::close);
             }
             vector.replaceWith(replacement);
             assertEquals(1, vector.size());
             try (MlxArray only = vector.get(0)) {
-                assertArrayEquals(new float[] {3}, only.toFloatArray(stream));
+                assertArrayEquals(new float[] {3}, only.toFloatArray());
             }
         }
     }
 
     @Test
     void arrayVectorRejectsOutOfBoundsAccess() {
-        try (MlxArrayVector vector = MlxArrayVector.empty()) {
+        try (MlxSession session = MlxSession.cpu();
+             MlxArrayVector vector = session.arrayVector()) {
             assertThrows(MlxNativeException.class, () -> vector.get(0));
         }
     }
 
     @Test
     void arrayVectorSupportsSingleValueAndBulkReplacement() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray first = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArray second = MlxArray.ofFloats(new int[] {1}, new float[] {2});
-             MlxArray third = MlxArray.ofFloats(new int[] {1}, new float[] {3})) {
-            try (MlxArrayVector single = MlxArrayVector.ofValue(first)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray first = session.floats(new int[] {1}, new float[] {1});
+            MlxArray second = session.floats(new int[] {1}, new float[] {2});
+            MlxArray third = session.floats(new int[] {1}, new float[] {3});
+            try (MlxArrayVector single = session.arrayVectorOfValue(first)) {
                 assertEquals(1, single.size());
                 try (MlxArray value = single.get(0)) {
-                    assertArrayEquals(new float[] {1}, value.toFloatArray(stream));
+                    assertArrayEquals(new float[] {1}, value.toFloatArray());
                 }
             }
 
-            try (MlxArrayVector vector = MlxArrayVector.of(first, second, third)) {
+            try (MlxArrayVector vector = session.arrayVector(first, second, third)) {
                 assertEquals(3, vector.size());
                 vector.replaceWithValue(second);
                 assertEquals(1, vector.size());
                 try (MlxArray value = vector.get(0)) {
-                    assertArrayEquals(new float[] {2}, value.toFloatArray(stream));
+                    assertArrayEquals(new float[] {2}, value.toFloatArray());
                 }
 
                 vector.replaceAll(List.of(first, third));
                 assertEquals(2, vector.size());
                 try (MlxArray value = vector.get(1)) {
-                    assertArrayEquals(new float[] {3}, value.toFloatArray(stream));
+                    assertArrayEquals(new float[] {3}, value.toFloatArray());
                 }
 
                 vector.replaceAll(List.of());
@@ -96,7 +97,7 @@ class MlxVectorNativeTest {
                 assertThrows(MlxNativeException.class, () -> vector.get(0));
             }
 
-            try (MlxArrayVector none = MlxArrayVector.of()) {
+            try (MlxArrayVector none = session.arrayVector()) {
                 assertEquals(0, none.size());
             }
         }
@@ -105,9 +106,10 @@ class MlxVectorNativeTest {
     @Test
     @SuppressWarnings("try")
     void arrayVectorRejectsUseAfterClose() {
-        try (MlxArray array = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArrayVector other = MlxArrayVector.ofValue(array)) {
-            MlxArrayVector vector = MlxArrayVector.ofValue(array);
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {1}, new float[] {1});
+            MlxArrayVector other = session.arrayVectorOfValue(array);
+            MlxArrayVector vector = session.arrayVectorOfValue(array);
             vector.close();
             assertThrows(IllegalStateException.class, () -> vector.get(0));
             assertThrows(IllegalStateException.class, vector::size);
@@ -122,17 +124,17 @@ class MlxVectorNativeTest {
 
     @Test
     void nestedArrayVectorRoundTripsInnerVectors() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray first = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArray second = MlxArray.ofFloats(new int[] {1}, new float[] {2});
-             MlxArrayVector inner = MlxArrayVector.of(first);
-             MlxArrayVectorVector outer = MlxArrayVectorVector.empty()) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray first = session.floats(new int[] {1}, new float[] {1});
+            MlxArray second = session.floats(new int[] {1}, new float[] {2});
+            MlxArrayVector inner = session.arrayVector(first);
+            MlxArrayVectorVector outer = session.arrayVectorVector();
             outer.append(inner);
-            outer.appendAll(List.of(MlxArrayVector.of(second)));
+            outer.appendAll(List.of(session.arrayVector(second)));
             assertEquals(2, outer.size());
             try (MlxArrayVector read = outer.get(1);
                  MlxArray value = read.get(0)) {
-                assertArrayEquals(new float[] {2}, value.toFloatArray(stream));
+                assertArrayEquals(new float[] {2}, value.toFloatArray());
             }
             assertThrows(MlxNativeException.class, () -> outer.get(9));
         }
@@ -140,25 +142,25 @@ class MlxVectorNativeTest {
 
     @Test
     void nestedArrayVectorSupportsSingleValueBulkReplacementAndToList() {
-        try (MlxStream stream = MlxStream.cpu();
-             MlxArray first = MlxArray.ofFloats(new int[] {1}, new float[] {1});
-             MlxArray second = MlxArray.ofFloats(new int[] {1}, new float[] {2});
-             MlxArrayVector firstInner = MlxArrayVector.of(first);
-             MlxArrayVector secondInner = MlxArrayVector.of(second)) {
-            try (MlxArrayVectorVector single = MlxArrayVectorVector.ofValue(firstInner)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray first = session.floats(new int[] {1}, new float[] {1});
+            MlxArray second = session.floats(new int[] {1}, new float[] {2});
+            MlxArrayVector firstInner = session.arrayVector(first);
+            MlxArrayVector secondInner = session.arrayVector(second);
+            try (MlxArrayVectorVector single = session.arrayVectorVectorOfValue(firstInner)) {
                 assertEquals(1, single.size());
                 try (MlxArrayVector read = single.get(0);
                      MlxArray value = read.get(0)) {
-                    assertArrayEquals(new float[] {1}, value.toFloatArray(stream));
+                    assertArrayEquals(new float[] {1}, value.toFloatArray());
                 }
             }
 
-            try (MlxArrayVectorVector outer = MlxArrayVectorVector.of(firstInner, secondInner)) {
+            try (MlxArrayVectorVector outer = session.arrayVectorVector(firstInner, secondInner)) {
                 List<MlxArrayVector> snapshot = outer.toList();
                 try {
                     assertEquals(2, snapshot.size());
                     try (MlxArray value = snapshot.get(1).get(0)) {
-                        assertArrayEquals(new float[] {2}, value.toFloatArray(stream));
+                        assertArrayEquals(new float[] {2}, value.toFloatArray());
                     }
                 } finally {
                     snapshot.forEach(MlxArrayVector::close);
@@ -180,8 +182,9 @@ class MlxVectorNativeTest {
     @Test
     @SuppressWarnings("try")
     void intVectorSupportsEveryMutation() {
-        try (MlxIntVector vector = MlxIntVector.empty();
-             MlxIntVector replacement = MlxIntVector.of(9)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxIntVector vector = session.intVector();
+            MlxIntVector replacement = session.intVector(9);
             vector.append(1);
             vector.appendAll(new int[] {2, 3});
             assertArrayEquals(new int[] {1, 2, 3}, vector.toIntArray());
@@ -196,8 +199,9 @@ class MlxVectorNativeTest {
 
     @Test
     void intVectorSupportsSingleValueAndBulkReplacement() {
-        try (MlxIntVector single = MlxIntVector.ofValue(7);
-             MlxIntVector vector = MlxIntVector.of(1, 2, 3)) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxIntVector single = session.intVectorOfValue(7);
+            MlxIntVector vector = session.intVector(1, 2, 3);
             assertArrayEquals(new int[] {7}, single.toIntArray());
 
             vector.replaceWithValue(5);
@@ -214,8 +218,9 @@ class MlxVectorNativeTest {
 
     @Test
     void stringVectorSupportsEveryMutation() {
-        try (MlxStringVector vector = MlxStringVector.of("a", "b");
-             MlxStringVector replacement = MlxStringVector.from(List.of("z"))) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxStringVector vector = session.stringVector("a", "b");
+            MlxStringVector replacement = session.stringVector(List.of("z"));
             vector.append("c");
             vector.appendAll(List.of("d", "e"));
             assertEquals(List.of("a", "b", "c", "d", "e"), vector.toList());
@@ -227,8 +232,9 @@ class MlxVectorNativeTest {
 
     @Test
     void stringVectorSupportsSingleValueAndBulkReplacement() {
-        try (MlxStringVector single = MlxStringVector.ofValue("only");
-             MlxStringVector vector = MlxStringVector.of("a", "b", "c")) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxStringVector single = session.stringVectorOfValue("only");
+            MlxStringVector vector = session.stringVector("a", "b", "c");
             assertEquals(List.of("only"), single.toList());
 
             vector.replaceWithValue("x");
@@ -245,14 +251,14 @@ class MlxVectorNativeTest {
 
     @Test
     void vectorsHoldGpuEvaluatedResults() {
-        try (MlxStream stream = MlxStream.gpu();
-             MlxArray left = MlxArray.ofFloats(new int[] {2}, new float[] {1, 2});
-             MlxArray right = MlxArray.ofFloats(new int[] {2}, new float[] {10, 20});
-             MlxArray sum = left.add(right, stream);
-             MlxArrayVector vector = MlxArrayVector.of(sum)) {
+        try (MlxSession session = MlxSession.gpu()) {
+            MlxArray left = session.floats(new int[] {2}, new float[] {1, 2});
+            MlxArray right = session.floats(new int[] {2}, new float[] {10, 20});
+            MlxArray sum = left.add(right);
+            MlxArrayVector vector = session.arrayVector(sum);
             sum.eval();
             try (MlxArray value = vector.get(0)) {
-                assertArrayEquals(new float[] {11, 22}, value.toFloatArray(stream));
+                assertArrayEquals(new float[] {11, 22}, value.toFloatArray());
             }
             assertEquals(1, vector.size());
         }

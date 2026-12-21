@@ -28,12 +28,12 @@ class MlxMemoryNativeTest {
 
     @Test
     void peakMemoryResetsToZeroAndTracksNewAllocations() {
-        try (MlxStream stream = MlxStream.cpu()) {
+        try (MlxSession session = MlxSession.cpu()) {
             MlxMemory.resetPeakMemory();
             assertEquals(0, MlxMemory.peakMemory());
 
-            try (MlxArray array = MlxArray.ofFloats(new int[] {4096}, new float[4096]);
-                 MlxArray doubled = array.add(array, stream)) {
+            try (MlxArray array = session.floats(new int[] {4096}, new float[4096]);
+                 MlxArray doubled = array.add(array)) {
                 doubled.eval();
                 assertTrue(MlxMemory.activeMemory() > 0);
                 assertTrue(MlxMemory.peakMemory() > 0);
@@ -43,7 +43,8 @@ class MlxMemoryNativeTest {
 
     @Test
     void clearCacheDoesNotIncreaseCachedBytes() {
-        try (MlxArray array = MlxArray.ofFloats(new int[] {4096}, new float[4096])) {
+        try (MlxSession session = MlxSession.cpu()) {
+            MlxArray array = session.floats(new int[] {4096}, new float[4096]);
             array.eval();
         }
         long before = MlxMemory.cacheMemory();
